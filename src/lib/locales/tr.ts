@@ -1,5 +1,7 @@
 // Keys are the English text shown on the site. Missing keys fall back to English.
 const dict: Record<string, string> = {
+  "Approve the connection in your wallet window. If you closed it, open the wallet from the browser toolbar.": "Bağlantıyı cüzdan penceresinde onaylayın. Pencereyi kapattıysanız cüzdanı tarayıcının araç çubuğundan açın.",
+  "The wallet did not answer. Open it from the browser toolbar and try again.": "Cüzdan yanıt vermedi. Tarayıcının araç çubuğundan açıp tekrar deneyin.",
   "{0}, {1}s so far. This usually takes 10 to 60 seconds.": "{0}, şu ana kadar {1} sn. Bu genelde 10 ile 60 saniye sürer.",
   "Getting ready": "Hazırlanıyor",
   "Your wallet confirms the first {0} steps together, in one signature.": "Cüzdanınız ilk {0} adımı tek imzayla birlikte onaylar.",

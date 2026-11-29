@@ -1,5 +1,7 @@
 // Keys are the English text shown on the site. Missing keys fall back to English.
 const dict: Record<string, string> = {
+  "Approve the connection in your wallet window. If you closed it, open the wallet from the browser toolbar.": "지갑 창에서 연결을 승인하세요. 창을 닫았다면 브라우저 도구 모음에서 지갑을 여세요.",
+  "The wallet did not answer. Open it from the browser toolbar and try again.": "지갑이 응답하지 않았습니다. 브라우저 도구 모음에서 지갑을 열고 다시 시도하세요.",
   "{0}, {1}s so far. This usually takes 10 to 60 seconds.": "{0}, 지금까지 {1}초. 보통 10~60초 걸립니다.",
   "Getting ready": "준비 중",
   "Your wallet confirms the first {0} steps together, in one signature.": "지갑에서 처음 {0}단계를 한 번의 서명으로 함께 승인합니다.",

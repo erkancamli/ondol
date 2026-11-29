@@ -252,7 +252,7 @@ function WalletPicker() {
             <ul className="wallet-list">
               {wallets.map((w) => (
                 <li key={w.info.uuid}>
-                  <button type="button" className="wallet-item" onClick={() => void connect(w)} disabled={!!connecting}>
+                  <button type="button" className="wallet-item" onClick={() => void connect(w)} disabled={connecting === w.info.name}>
                     {w.info.icon ? <img src={w.info.icon} alt="" width={28} height={28} /> : <span className="wallet-dot" />}
                     <span>{w.info.name}</span>
                     {connecting === w.info.name && <Spinner small />}

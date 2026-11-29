@@ -83,17 +83,50 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   const connect = useCallback(async (w: Announced) => {
     setConnecting(w.info.name);
     setError(null);
-    try {
-      const accounts = (await w.provider.request({ method: "eth_requestAccounts" })) as string[];
-      const cid = (await w.provider.request({ method: "eth_chainId" })) as string;
-      setChainId(parseInt(cid, 16));
+    // Some wallets approve the connection but never answer the original request (or answer only
+    // after a page reload). So besides waiting for the answer, also watch for the account to appear:
+    // the accountsChanged event and a quiet eth_accounts check every second, for up to two minutes.
+    const p = w.provider as EIP1193Provider & { on?: (e: string, f: (x: unknown) => void) => void; removeListener?: (e: string, f: (x: unknown) => void) => void };
+    let done = false;
+    let poll: ReturnType<typeof setInterval> | undefined;
+    let onAcc: ((a: unknown) => void) | undefined;
+    const finish = async (accounts: string[]) => {
+      if (done || !accounts?.length) return;
+      done = true;
+      try {
+        const cid = (await w.provider.request({ method: "eth_chainId" })) as string;
+        setChainId(parseInt(cid, 16));
+      } catch { /* chain is read again on chainChanged */ }
       attach(w, accounts);
+      setError(null);
       openPicker(false);
-    } catch (e) {
-      setError(friendlyWalletError(e));
-    } finally {
-      setConnecting(null);
-    }
+    };
+    const watched = new Promise<void>((resolve) => {
+      onAcc = (a) => { void finish(a as string[]).then(resolve); };
+      p.on?.("accountsChanged", onAcc);
+      const started = Date.now();
+      poll = setInterval(async () => {
+        if (done || Date.now() - started > 120_000) { resolve(); return; }
+        try { const a = (await w.provider.request({ method: "eth_accounts" })) as string[]; if (a?.length) { await finish(a); resolve(); } } catch { /* keep waiting */ }
+      }, 1000);
+    });
+    const asked = (async () => {
+      try {
+        const accounts = (await w.provider.request({ method: "eth_requestAccounts" })) as string[];
+        await finish(accounts);
+      } catch (e) {
+        const code = (e as { code?: number })?.code;
+        const msg = String((e as Error)?.message ?? "");
+        // A request is already open in the wallet: keep waiting for it instead of failing.
+        if (code === -32002 || /already (processing|pending)/i.test(msg)) setError(t("Approve the connection in your wallet window. If you closed it, open the wallet from the browser toolbar."));
+        else if (!done) { done = true; setError(friendlyWalletError(e)); }
+      }
+    })();
+    await Promise.race([Promise.all([asked, watched]), watched.then(() => undefined)]);
+    if (poll) clearInterval(poll);
+    if (onAcc) p.removeListener?.("accountsChanged", onAcc);
+    if (!done) setError((x) => x ?? t("The wallet did not answer. Open it from the browser toolbar and try again."));
+    setConnecting(null);
   }, [attach]);
 
   // Silent reconnect to the last wallet (no prompt: eth_accounts only).
