@@ -49,7 +49,7 @@ export default function Explore() {
         <div className="hero-copy">
           <h1>Launch a token on GIWA. Trade it from the first block.</h1>
           <p className="lede">
-            Every token on Kiln starts on an Ammora bonding curve. Buyers set the price as they go. When the curve
+            Every token on Ondol starts on an Ammora bonding curve. Buyers set the price as they go. When the curve
             fills, the token graduates into a locked Ammora liquidity pool and keeps trading there.
           </p>
           <div className="row gap">
@@ -63,21 +63,21 @@ export default function Explore() {
             <div><dt>Volume, 24h</dt><dd>{ready ? eth(totals.vol, 3) : "…"}</dd></div>
           </dl>
         </div>
-        <div className="hero-kiln" aria-label="Closest to graduation">
-          <h2 className="kiln-title">Closest to graduation</h2>
+        <div className="hero-ondol" aria-label="Closest to graduation">
+          <h2 className="ondol-title">Closest to graduation</h2>
           {!ready && <div className="center"><Spinner /></div>}
           {closest.map((m) => (
-            <a key={m.key} className="kiln-row" href={href.token(m.token)}>
-              <div className="kiln-row-top">
+            <a key={m.key} className="ondol-row" href={href.token(m.token)}>
+              <div className="ondol-row-top">
                 <TokenAvatar seed={m.token} image={m.meta.image} symbol={m.symbol} size={36} />
-                <div className="kiln-name">
+                <div className="ondol-name">
                   <strong>{m.name}</strong>
                   <span>{m.symbol}</span>
                 </div>
-                <span className="kiln-pct">{Math.floor(m.progress * 100)}%</span>
+                <span className="ondol-pct">{Math.floor(m.progress * 100)}%</span>
               </div>
               <Tiles value={m.progress} count={14} size="lg" />
-              <span className="kiln-sub">{eth(Number(BigInt(m.quoteReserve)) / 1e18, 4)} of {eth(Number(BigInt(m.migrationQuoteThreshold)) / 1e18, 3)} raised</span>
+              <span className="ondol-sub">{eth(Number(BigInt(m.quoteReserve)) / 1e18, 4)} of {eth(Number(BigInt(m.migrationQuoteThreshold)) / 1e18, 3)} raised</span>
             </a>
           ))}
           {ready && closest.length === 0 && <p className="muted">No curve has started filling yet.</p>}

@@ -29,8 +29,8 @@ jobs:
         continue-on-error: true
       - run: npm run build
         env:
-          VITE_KILN_REFERRER: ${{ vars.KILN_REFERRER || '0x63798AD4eb791a8247Bb522bCE38062E41F7CE26' }}
-          VITE_KILN_PARTNER: ${{ vars.KILN_PARTNER }}
+          VITE_ONDOL_REFERRER: ${{ vars.ONDOL_REFERRER || '0x63798AD4eb791a8247Bb522bCE38062E41F7CE26' }}
+          VITE_ONDOL_PARTNER: ${{ vars.ONDOL_PARTNER }}
       - name: Publish to gh-pages
         run: |
           cd dist

@@ -7,9 +7,10 @@ import { Addr, ExtLink, Tiles } from "../ui";
 export default function About() {
   return (
     <div className="page about">
-      <h1>How Kiln works</h1>
-      <p className="lede">
-        Kiln is a launchpad and exchange for the GIWA Sepolia testnet. It does not run its own contracts: every token,
+      <h1>How Ondol works</h1>
+      <p className="lede">An ondol is the heated stone floor of a Korean hanok, the warmth that sits under the giwa roof. Here it is the layer where new GIWA tokens start.</p>
+      <p className="lede lede-2">
+        Ondol is a launchpad and exchange for the GIWA Sepolia testnet. It does not run its own contracts: every token,
         curve and pool comes from Ammora's reviewed GIWA deployment, driven through the Ammora SDK straight from your browser.
       </p>
 
@@ -35,23 +36,23 @@ export default function About() {
         <h2>Questions</h2>
         <details open>
           <summary>Why does a buy sometimes take more than one step?</summary>
-          <p>Ammora curves trade in WETH, the token form of ETH. If you do not hold enough WETH, Kiln first wraps the missing ETH, then asks your wallet to let the curve spend exactly that amount, then sends the buy. Kiln shows every step before you start, and asks for the exact amount only unless you change that in the trade settings.</p>
+          <p>Ammora curves trade in WETH, the token form of ETH. If you do not hold enough WETH, Ondol first wraps the missing ETH, then asks your wallet to let the curve spend exactly that amount, then sends the buy. Ondol shows every step before you start, and asks for the exact amount only unless you change that in the trade settings.</p>
         </details>
         <details>
           <summary>What protects me from a bad price?</summary>
-          <p>Kiln quotes the trade, then quotes it again right before you sign. If the price moved past your slippage limit, it stops and shows the new quote instead of sending. The contract also refuses to pay out less than the minimum you saw.</p>
+          <p>Ondol quotes the trade, then quotes it again right before you sign. If the price moved past your slippage limit, it stops and shows the new quote instead of sending. The contract also refuses to pay out less than the minimum you saw.</p>
         </details>
         <details>
           <summary>Who earns the trading fees?</summary>
           <p>Curve trades pay a 1% fee. Ammora keeps {AMMORA_PROTOCOL_TRADING_FEE_SHARE_BPS / 100}% of it; the rest goes to the token's creator through the Ammora fee vault. Creators claim it from their portfolio.</p>
         </details>
         <details>
-          <summary>Which tokens does Kiln list?</summary>
-          <p>Every token made by Ammora's GIWA launch factory, including ones created on other sites. Kiln checks each curve and pool against Ammora's reviewed contract list before it trades it.</p>
+          <summary>Which tokens does Ondol list?</summary>
+          <p>Every token made by Ammora's GIWA launch factory, including ones created on other sites. Ondol checks each curve and pool against Ammora's reviewed contract list before it trades it.</p>
         </details>
         <details>
           <summary>Where do I get test ETH?</summary>
-          <p>From any GIWA Sepolia faucet: {FAUCETS.map((f, i) => <span key={f.url}>{i ? ", " : ""}<ExtLink href={f.url}>{f.name}</ExtLink></span>)}. Testnet ETH and every token on Kiln have no real value.</p>
+          <p>From any GIWA Sepolia faucet: {FAUCETS.map((f, i) => <span key={f.url}>{i ? ", " : ""}<ExtLink href={f.url}>{f.name}</ExtLink></span>)}. Testnet ETH and every token on Ondol have no real value.</p>
         </details>
       </section>
 

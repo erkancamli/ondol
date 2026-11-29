@@ -19,7 +19,7 @@ const SIZES = [
   { id: "l", label: "Large", target: 10n ** 18n, note: "Needs more buyers before it graduates." },
 ] as const;
 const SALE_TOKENS = 800_000_000n;
-const DRAFT = "kiln.draft";
+const DRAFT = "ondol.draft";
 
 type Form = { name: string; symbol: string; description: string; image: string; website: string; x: string; telegram: string; size: "s" | "m" | "l" };
 const blank: Form = { name: "", symbol: "", description: "", image: "", website: "", x: "", telegram: "", size: "s" };
@@ -158,14 +158,14 @@ export default function Create() {
             <div className="input">
               <span>Image <em>optional</em></span>
               <div className="img-pick">
-                <TokenAvatar seed={f.symbol || "kiln"} image={f.image || undefined} symbol={f.symbol} size={56} />
+                <TokenAvatar seed={f.symbol || "ondol"} image={f.image || undefined} symbol={f.symbol} size={56} />
                 <label className="btn btn-ghost btn-sm">
                   Upload image
                   <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => void onImage(e.target.files?.[0])} />
                 </label>
                 {f.image && <button type="button" className="link-btn" onClick={() => set("image", "")}>Remove</button>}
               </div>
-              <span className="hint">Kiln shrinks it to 128 pixels and stores it with the token on chain, so it never disappears.</span>
+              <span className="hint">Ondol shrinks it to 128 pixels and stores it with the token on chain, so it never disappears.</span>
               {imgErr && <span className="field-err">{imgErr}</span>}
             </div>
           </fieldset>
@@ -212,7 +212,7 @@ export default function Create() {
             <h2>Preview</h2>
             <div className="card token-card static">
               <div className="tc-top">
-                <TokenAvatar seed={f.symbol || "kiln"} image={f.image || undefined} symbol={f.symbol} />
+                <TokenAvatar seed={f.symbol || "ondol"} image={f.image || undefined} symbol={f.symbol} />
                 <div className="tc-id">
                   <strong className="tc-name">{f.name || "Token name"}</strong>
                   <span className="tc-sym">{f.symbol || "TICKER"}</span>

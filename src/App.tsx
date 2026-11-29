@@ -64,9 +64,9 @@ function Header({ active }: { active: string }) {
   return (
     <header className="header">
       <div className="header-in">
-        <a className="brand" href={href.explore} aria-label="Kiln home">
+        <a className="brand" href={href.explore} aria-label="Ondol home">
           <Logo />
-          <span>Kiln</span>
+          <span>Ondol</span>
         </a>
         <nav className={`nav${menu ? " open" : ""}`} aria-label="Main">
           {links.map((l) => (
@@ -74,7 +74,7 @@ function Header({ active }: { active: string }) {
           ))}
         </nav>
         <div className="header-right">
-          <span className="net-pill" title="Kiln runs on the GIWA Sepolia testnet">
+          <span className="net-pill" title="Ondol runs on the GIWA Sepolia testnet">
             <i aria-hidden="true" />GIWA Sepolia
           </span>
           {account ? (
@@ -104,14 +104,14 @@ function NetworkBanner() {
   if (wrongChain) {
     return (
       <div className="banner banner-warn" role="status">
-        <span>Your wallet is on another network. Kiln works on GIWA Sepolia.</span>
+        <span>Your wallet is on another network. Ondol works on GIWA Sepolia.</span>
         <button type="button" className="btn btn-sm btn-dark" onClick={() => void switchChain()}>Switch to GIWA Sepolia</button>
         {error && <span className="banner-err">{error}</span>}
       </div>
     );
   }
   if (dataError) {
-    return <div className="banner banner-err-bar" role="status">Live updates paused: {dataError}. Showing the last saved data; Kiln retries automatically.</div>;
+    return <div className="banner banner-err-bar" role="status">Live updates paused: {dataError}. Showing the last saved data; Ondol retries automatically.</div>;
   }
   return null;
 }
@@ -162,7 +162,7 @@ function WalletPicker() {
             </ul>
           )}
           {error && <p className="error-text" role="alert">{error}</p>}
-          <p className="fine">Kiln never holds your funds. Every trade is a transaction you approve in your wallet, on the GIWA Sepolia testnet.</p>
+          <p className="fine">Ondol never holds your funds. Every trade is a transaction you approve in your wallet, on the GIWA Sepolia testnet.</p>
         </>
       )}
     </Modal>
@@ -230,16 +230,16 @@ function Footer() {
     <footer className="footer">
       <div className="footer-in">
         <div>
-          <div className="brand brand-sm"><Logo /><span>Kiln</span></div>
+          <div className="brand brand-sm"><Logo /><span>Ondol</span></div>
           <p className="muted">A token launchpad and exchange for GIWA, built on the Ammora SDK. Testnet only: tokens here have no value.</p>
         </div>
         <div className="footer-cols">
           <div>
-            <h4>Kiln</h4>
+            <h4>Ondol</h4>
             <a href={href.explore}>Explore</a>
             <a href={href.create}>Create a token</a>
             <a href={href.about}>How it works</a>
-            <ExtLink href="https://github.com/erkancamli/kiln">Source code</ExtLink>
+            <ExtLink href="https://github.com/erkancamli/ondol">Source code</ExtLink>
           </div>
           <div>
             <h4>Network</h4>

@@ -19,7 +19,7 @@ export default function TokenPage({ id }: { id: string }) {
     return (
       <div className="page">
         <Empty title="Token not found" action={<a className="btn btn-primary" href={href.explore}>Back to all tokens</a>}>
-          Kiln lists tokens created by Ammora's GIWA launch factory. A token made in the last few seconds can take a moment to appear.
+          Ondol lists tokens created by Ammora's GIWA launch factory. A token made in the last few seconds can take a moment to appear.
         </Empty>
       </div>
     );
@@ -31,7 +31,7 @@ export default function TokenPage({ id }: { id: string }) {
 function TokenView({ m, rows, head, headTime }: { m: Market; rows: ReturnType<typeof useData>["swaps"][string]; head: number; headTime: number }) {
   const [tab, setTab] = useState<"trades" | "about">("trades");
   const graduated = m.status >= 2;
-  const shareText = encodeURIComponent(`${m.name} ($${m.symbol}) is live on Kiln, the GIWA launchpad built on @AmmoraHQ.\n\n`);
+  const shareText = encodeURIComponent(`${m.name} ($${m.symbol}) is live on Ondol, the GIWA launchpad built on @AmmoraHQ.\n\n`);
   const shareUrl = encodeURIComponent(window.location.href);
 
   return (

@@ -65,7 +65,7 @@ export default function Portfolio() {
     return (
       <div className="page">
         <Empty title="Connect a wallet to see your portfolio" action={<button type="button" className="btn btn-primary" onClick={() => openPicker(true)}>Connect wallet</button>}>
-          Your Kiln tokens, the tokens you created and the trading fees you can claim show up here.
+          Your Ondol tokens, the tokens you created and the trading fees you can claim show up here.
         </Empty>
       </div>
     );
@@ -94,7 +94,7 @@ export default function Portfolio() {
       <h1>Portfolio</h1>
       <div className="pf-top">
         <div className="panel pf-card">
-          <span className="stat-label">Kiln tokens, estimated value</span>
+          <span className="stat-label">Ondol tokens, estimated value</span>
           <span className="pf-big">{bals ? eth(total, 5) : <Spinner small />}</span>
           {bals && <span className="muted">{holdings.length === 1 ? "1 token held" : `${holdings.length} tokens held`}</span>}
         </div>
@@ -113,7 +113,7 @@ export default function Portfolio() {
       <section>
         <h2 className="section-title">Holdings</h2>
         {!bals ? <div className="center pad"><Spinner /></div> : holdings.length === 0 ? (
-          <Empty title="You do not hold any Kiln tokens yet" action={<a className="btn btn-primary" href={href.explore}>Explore tokens</a>} />
+          <Empty title="You do not hold any Ondol tokens yet" action={<a className="btn btn-primary" href={href.explore}>Explore tokens</a>} />
         ) : (
           <div className="table-wrap">
             <table className="table">

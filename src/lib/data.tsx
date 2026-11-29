@@ -37,7 +37,7 @@ const Ctx = createContext<DataState | null>(null);
 const POLL_MS = 6_000;
 const FULL_STATE_MS = 60_000;
 /** Test builds against a local fork skip the periodic full-state refresh (every read is remote there). */
-const LITE = import.meta.env.VITE_KILN_LITE === "1";
+const LITE = import.meta.env.VITE_ONDOL_LITE === "1";
 
 function derive(l: Launch, rows: SwapRow[] | undefined, head: number, headTime: number): Market {
   const swaps = rows ?? [];

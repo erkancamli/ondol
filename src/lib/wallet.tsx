@@ -24,7 +24,7 @@ type WalletState = {
 };
 
 const Ctx = createContext<WalletState | null>(null);
-const LAST = "kiln.wallet";
+const LAST = "ondol.wallet";
 
 const hexChain = `0x${CHAIN_ID.toString(16)}`;
 

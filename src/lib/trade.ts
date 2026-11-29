@@ -245,7 +245,7 @@ async function poolClient(pool: Address) {
       return c;
     } catch { /* try the other factory */ }
   }
-  throw new TradeError("This pool is not from a reviewed Ammora factory, so Kiln will not trade it.");
+  throw new TradeError("This pool is not from a reviewed Ammora factory, so Ondol will not trade it.");
 }
 
 function poolErrorMessage(e: unknown): string {
