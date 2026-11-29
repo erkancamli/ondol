@@ -7,6 +7,13 @@ import "@fontsource/ibm-plex-sans/600.css";
 import "./styles.css";
 import App from "./App";
 
+try {
+  const t = JSON.parse(localStorage.getItem("ondol.theme") ?? "\"dark\"");
+  document.documentElement.dataset.theme = t === "light" ? "light" : "dark";
+} catch {
+  document.documentElement.dataset.theme = "dark";
+}
+
 const root = document.getElementById("root")!;
 let framed = false;
 try { framed = window.top !== window.self; } catch { framed = true; }

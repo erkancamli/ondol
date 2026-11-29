@@ -8,7 +8,8 @@ import { WETH } from "../lib/constants";
 import { ago, blockToTime, compact, eth, pctChange, parseAmount, priceFromSqrt, trimDecimal, units } from "../lib/format";
 import { migrateStep, planCurveTrade, planPoolTrade, type Plan } from "../lib/trade";
 import { href } from "../lib/router";
-import { Addr, Empty, ExtLink, Gear, Spinner, Stat, Tiles, TokenAvatar } from "../ui";
+import { Addr, Empty, ExtLink, Gear, Icon, Spinner, Stat, StarButton, Tiles, TokenAvatar } from "../ui";
+import { useWatchlist } from "../lib/prefs";
 import PriceChart from "../components/PriceChart";
 
 export default function TokenPage({ id }: { id: string }) {
@@ -29,18 +30,19 @@ export default function TokenPage({ id }: { id: string }) {
 }
 
 function TokenView({ m, rows, head, headTime }: { m: Market; rows: ReturnType<typeof useData>["swaps"][string]; head: number; headTime: number }) {
-  const [tab, setTab] = useState<"trades" | "about">("trades");
+  const [tab, setTab] = useState<"trades" | "holders" | "about">("trades");
   const graduated = m.status >= 2;
+  const { has, toggle } = useWatchlist();
   const shareText = encodeURIComponent(`${m.name} ($${m.symbol}) is live on Ondol, the GIWA launchpad built on @AmmoraHQ.\n\n`);
   const shareUrl = encodeURIComponent(window.location.href);
 
   return (
     <div className="page token-page">
-      <a className="back" href={href.explore}>All tokens</a>
+      <a className="back" href={href.explore}><Icon.back /> All tokens</a>
       <div className="tp-head">
         <TokenAvatar seed={m.token} image={m.meta.image} symbol={m.symbol} size={64} />
         <div className="tp-title">
-          <h1>{m.name} <span className="tp-sym">{m.symbol}</span></h1>
+          <h1>{m.name} <span className="tp-sym">{m.symbol}</span><StarButton on={has(m.token)} onToggle={() => toggle(m.token)} label={m.symbol} /></h1>
           <div className="tp-meta">
             {m.status === 1 && <span className="badge">On the curve</span>}
             {m.status === 2 && <span className="badge badge-gold">Ready to graduate</span>}
@@ -69,6 +71,7 @@ function TokenView({ m, rows, head, headTime }: { m: Market; rows: ReturnType<ty
         <Stat label="Market cap" value={eth(m.mcap, 4)} sub={`${compact(Number(formatUnits(BigInt(m.totalSupply), m.decimals)))} supply`} />
         <Stat label="24h volume" value={m.vol24h ? eth(m.vol24h, 4) : "–"} sub={`${m.trades24h} trades`} />
         <Stat label="Traders" value={m.holders} sub={`${m.trades} trades in total`} />
+        <Stat label={m.status >= 2 ? "Graduated" : "Bonding curve"} value={m.status >= 2 ? "In pool" : `${Math.floor(m.progress * 100)}%`} sub={m.status === 3 ? "Starting liquidity locked" : m.status === 2 ? "Waiting for the graduation step" : `${eth(Number(formatEther(BigInt(m.quoteReserve))), 3)} raised`} />
       </div>
 
       <div className="tp-grid">
@@ -80,9 +83,10 @@ function TokenView({ m, rows, head, headTime }: { m: Market; rows: ReturnType<ty
           <section className="panel">
             <div className="tabs" role="tablist">
               <button type="button" role="tab" aria-selected={tab === "trades"} className={tab === "trades" ? "tab active" : "tab"} onClick={() => setTab("trades")}>Trades</button>
+              <button type="button" role="tab" aria-selected={tab === "holders"} className={tab === "holders" ? "tab active" : "tab"} onClick={() => setTab("holders")}>Top traders</button>
               <button type="button" role="tab" aria-selected={tab === "about"} className={tab === "about" ? "tab active" : "tab"} onClick={() => setTab("about")}>About</button>
             </div>
-            {tab === "trades" ? <Trades m={m} rows={rows} head={head} headTime={headTime} /> : <About m={m} />}
+            {tab === "trades" ? <Trades m={m} rows={rows} head={head} headTime={headTime} /> : tab === "holders" ? <TopTraders m={m} rows={rows} /> : <About m={m} />}
           </section>
         </div>
 
@@ -347,23 +351,29 @@ function Position({ m }: { m: Market }) {
 
 function Trades({ m, rows, head, headTime }: { m: Market; rows: ReturnType<typeof useData>["swaps"][string]; head: number; headTime: number }) {
   const [limit, setLimit] = useState(25);
-  const list = useMemo(() => [...rows].reverse(), [rows]);
-  if (list.length === 0) {
+  const { account } = useWallet();
+  const [mine, setMine] = useState(false);
+  const me = account?.toLowerCase();
+  const list = useMemo(() => [...rows].reverse().filter((r) => !mine || r[2].toLowerCase() === me), [rows, mine, me]);
+  const firstHead = useRef(head);
+  if (list.length === 0 && !mine) {
     return <Empty title={m.status === 3 ? "No curve trades recorded" : "No trades yet"}>{m.status === 3 ? "Trades after graduation happen in the Ammora pool." : "The first buy sets the opening price on the curve."}</Empty>;
   }
   return (
     <>
+      {account && <div className="tabs-row" style={{ marginTop: 8 }}><span /><label className="toggle-line"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Only my trades</label></div>}
+      {list.length === 0 ? <Empty title="You have not traded this token yet" /> : null}
       <div className="table-wrap">
         <table className="table">
           <thead><tr><th>Type</th><th>ETH</th><th>{m.symbol}</th><th>Price</th><th>Trader</th><th>When</th></tr></thead>
           <tbody>
             {list.slice(0, limit).map((r, i) => (
-              <tr key={`${r[6]}-${i}`}>
+              <tr key={`${r[6]}-${i}`} className={`${me && r[2].toLowerCase() === me ? "mine" : ""}${r[0] > firstHead.current ? " fresh" : ""}`}>
                 <td className={r[1] === 0 ? "up" : "down"}>{r[1] === 0 ? "Buy" : "Sell"}</td>
                 <td>{units(r[3], 18, 5)}</td>
                 <td>{units(r[4], m.decimals)}</td>
                 <td>{compact(priceFromSqrt(r[5], m.decimals), 3)}</td>
-                <td><Addr a={r[2]} /></td>
+                <td>{me && r[2].toLowerCase() === me ? <span className="badge">You</span> : <Addr a={r[2]} />}</td>
                 <td><a href={`https://sepolia-explorer.giwa.io/tx/${r[6]}`} target="_blank" rel="noreferrer">{ago(blockToTime(r[0], head, headTime))}</a></td>
               </tr>
             ))}
@@ -372,6 +382,45 @@ function Trades({ m, rows, head, headTime }: { m: Market; rows: ReturnType<typeo
       </div>
       {list.length > limit && <div className="center"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setLimit((l) => l + 50)}>Show older trades</button></div>}
     </>
+  );
+}
+
+function TopTraders({ m, rows }: { m: Market; rows: ReturnType<typeof useData>["swaps"][string] }) {
+  const { account } = useWallet();
+  const me = account?.toLowerCase();
+  const list = useMemo(() => {
+    const by = new Map<string, { addr: string; bought: number; sold: number; tokens: bigint; trades: number }>();
+    for (const r of rows) {
+      const k = r[2].toLowerCase();
+      const e = by.get(k) ?? { addr: r[2], bought: 0, sold: 0, tokens: 0n, trades: 0 };
+      const ethAmt = Number(formatEther(BigInt(r[3])));
+      if (r[1] === 0) { e.bought += ethAmt; e.tokens += BigInt(r[4]); } else { e.sold += ethAmt; e.tokens -= BigInt(r[4]); }
+      e.trades++;
+      by.set(k, e);
+    }
+    return [...by.values()].sort((a, b) => b.bought + b.sold - (a.bought + a.sold)).slice(0, 25);
+  }, [rows]);
+  const maxVol = Math.max(...list.map((x) => x.bought + x.sold), 1e-18);
+  if (!list.length) return <Empty title="No traders yet">The first buyer shows up here.</Empty>;
+  return (
+    <div className="table-wrap">
+      <table className="table">
+        <thead><tr><th>Wallet</th><th>Bought</th><th>Sold</th><th>Net {m.symbol} from curve</th><th>Trades</th><th>Share of volume</th></tr></thead>
+        <tbody>
+          {list.map((x) => (
+            <tr key={x.addr} className={me && x.addr.toLowerCase() === me ? "mine" : ""}>
+              <td>{me && x.addr.toLowerCase() === me ? <span className="badge">You</span> : <Addr a={x.addr} />}</td>
+              <td className="up">{eth(x.bought, 5)}</td>
+              <td className="down">{eth(x.sold, 5)}</td>
+              <td>{x.tokens > 0n ? units(x.tokens, m.decimals) : "0"}</td>
+              <td>{x.trades}</td>
+              <td><div className="bar-share" title={`${(((x.bought + x.sold) / maxVol) * 100).toFixed(0)}% of the top wallet`}><i style={{ width: `${((x.bought + x.sold) / maxVol) * 100}%` }} /></div></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p className="fine">Counted from curve trades. Tokens moved between wallets outside the curve are not included.</p>
+    </div>
   );
 }
 

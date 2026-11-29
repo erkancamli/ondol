@@ -4,29 +4,18 @@ import {
   classifyAmmoraV4ExactInputFill,
   createAmmoraDeploymentSource,
   giwaSepoliaAutoRoutePoolProfiles,
+  giwaSepoliaAutoRouteDeployment,
 } from "@ammora-protocol/sdk";
-import { encodeFunctionData, erc20Abi, maxUint256, type Address, type Hex, type WalletClient } from "viem";
+import { erc20Abi, maxUint256, type Address } from "viem";
+import { balanceOf, TradeError, unwrapStep, wrapStep, type Step } from "./steps";
+export { TradeError, unwrapStep, type Step } from "./steps";
 import { publicClient } from "./chain";
-import { CORE, DEPLOYMENT, LAUNCH, REFERRER, WETH } from "./constants";
+import { CORE, LAUNCH, REFERRER, WETH } from "./constants";
 import type { Market } from "./data";
 
-export const wethAbi = [
-  { type: "function", name: "deposit", stateMutability: "payable", inputs: [], outputs: [] },
-  { type: "function", name: "withdraw", stateMutability: "nonpayable", inputs: [{ name: "wad", type: "uint256" }], outputs: [] },
-] as const;
-
 const Q64 = 2n ** 64n;
-const deploymentSource = createAmmoraDeploymentSource([DEPLOYMENT]);
+const deploymentSource = createAmmoraDeploymentSource([giwaSepoliaAutoRouteDeployment]);
 
-export type StepKind = "wrap" | "approve" | "swap" | "unwrap" | "create" | "migrate" | "claim";
-export type Step = {
-  kind: StepKind;
-  label: string;
-  /** Sends the transaction; return its hash. May re-plan against fresh state first. */
-  send: (wallet: WalletClient, account: Address) => Promise<Hex>;
-  /** Called after the receipt succeeds. */
-  after?: (receiptBlock: bigint) => Promise<void> | void;
-};
 
 export type Quote = {
   side: "buy" | "sell";
@@ -46,7 +35,6 @@ export type Quote = {
 
 export type Plan = { quote: Quote; steps: Step[] };
 
-export class TradeError extends Error {}
 
 const deadline = async () => {
   const b = await publicClient.getBlock();
@@ -56,35 +44,13 @@ const deadline = async () => {
 async function allowance(token: Address, owner: Address, spender: Address) {
   return publicClient.readContract({ address: token, abi: erc20Abi, functionName: "allowance", args: [owner, spender] });
 }
-async function balanceOf(token: Address, owner: Address) {
-  return publicClient.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [owner] });
-}
 
-function wrapStep(amount: bigint): Step {
-  return {
-    kind: "wrap",
-    label: `Wrap ETH to WETH`,
-    send: (w, account) => w.sendTransaction({ account, chain: w.chain, to: WETH, value: amount, data: encodeFunctionData({ abi: wethAbi, functionName: "deposit" }) }),
-  };
-}
 
 function approveStep(token: Address, spender: Address, amount: bigint, symbol: string, unlimited: boolean): Step {
   return {
     kind: "approve",
     label: `Allow ${symbol} spending`,
     send: (w, account) => w.writeContract({ account, chain: w.chain, address: token, abi: erc20Abi, functionName: "approve", args: [spender, unlimited ? maxUint256 : amount] }),
-  };
-}
-
-export function unwrapStep(getAmount: () => Promise<bigint>): Step {
-  return {
-    kind: "unwrap",
-    label: "Unwrap WETH to ETH",
-    send: async (w, account) => {
-      const amount = await getAmount();
-      if (amount <= 0n) throw new TradeError("Nothing to unwrap.");
-      return w.writeContract({ account, chain: w.chain, address: WETH, abi: wethAbi, functionName: "withdraw", args: [amount] });
-    },
   };
 }
 

@@ -18,6 +18,7 @@ export type Market = Launch & {
   createdAt: number; // unix seconds
   lastTradeAt: number | null;
   holders: number; // distinct buyers seen (approximation shown as "traders")
+  spark: number[]; // prices after the last trades, oldest first
 };
 
 type DataState = {
@@ -77,6 +78,7 @@ function derive(l: Launch, rows: SwapRow[] | undefined, head: number, headTime: 
     createdAt: blockToTime(l.block, head, headTime),
     lastTradeAt: last ? blockToTime(last[0], head, headTime) : null,
     holders: traders.size,
+    spark: [...swaps.slice(-30).map((r) => priceFromSqrt(r[5], l.decimals)), price],
   };
 }
 

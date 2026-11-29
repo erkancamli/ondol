@@ -1,17 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Address } from "viem";
-import { AMMORA_PROTOCOL_TRADING_FEE_SHARE_BPS } from "@ammora-protocol/sdk";
 import { useWallet } from "../lib/wallet";
 import { useTx, explainError } from "../lib/tx";
 import { useData } from "../lib/data";
 import { publicClient, FAUCETS } from "../lib/chain";
-import { PLATFORM_PARTNER } from "../lib/constants";
+import { PLATFORM_PARTNER, PROTOCOL_FEE_SHARE_BPS } from "../lib/constants";
 import { buildLaunchTx, deriveEconomics, loadTemplate, parseLaunchReceipt, type Economics } from "../lib/create";
 import { buildMetadataURI } from "../lib/metadata";
 import { compact, eth } from "../lib/format";
 import { href, navigate } from "../lib/router";
 import { ExtLink, Spinner, Tiles, TokenAvatar } from "../ui";
-import type { Step } from "../lib/trade";
+import type { Step } from "../lib/steps";
 
 const SIZES = [
   { id: "s", label: "Small", target: 5n * 10n ** 16n, note: "Graduates fast. Good for a test or a small community." },
@@ -124,19 +123,19 @@ export default function Create() {
   };
 
   const err = (k: keyof typeof errors) => (touched[k] && errors[k] ? <span className="field-err">{errors[k]}</span> : null);
-  const protocolPct = AMMORA_PROTOCOL_TRADING_FEE_SHARE_BPS / 100;
+  const protocolPct = PROTOCOL_FEE_SHARE_BPS / 100;
   const creatorPct = econ ? (100 - protocolPct) * (econ.creatorShareBps / 10_000) : 0;
 
   return (
     <div className="page create">
-      <div className="create-head">
+      <div className="page-head"><div>
         <h1>Create a token</h1>
-        <p className="lede">One transaction sets up your token, its supply and its bonding curve on GIWA. No creation fee, only gas.</p>
-      </div>
+        <p>One transaction sets up your token, its supply and its bonding curve on GIWA. No creation fee, only gas.</p>
+      </div></div>
       <div className="create-grid">
         <form className="create-form" onSubmit={(e) => { e.preventDefault(); void launch(); }} noValidate>
           <fieldset className="panel">
-            <legend>Your token</legend>
+            <legend><span className="stepn">1</span>Your token</legend>
             <div className="two">
               <label className="input">
                 <span>Name</span>
@@ -171,7 +170,7 @@ export default function Create() {
           </fieldset>
 
           <fieldset className="panel">
-            <legend>Links <em>optional</em></legend>
+            <legend><span className="stepn">2</span>Links <em>optional</em></legend>
             <label className="input"><span>Website</span><input value={f.website} onChange={(e) => set("website", e.target.value.trim())} onBlur={() => setTouched((t) => ({ ...t, website: true }))} placeholder="https://" />{err("website")}</label>
             <div className="two">
               <label className="input"><span>X</span><input value={f.x} onChange={(e) => set("x", e.target.value.trim())} onBlur={() => setTouched((t) => ({ ...t, x: true }))} placeholder="https://x.com/…" />{err("x")}</label>
@@ -180,7 +179,7 @@ export default function Create() {
           </fieldset>
 
           <fieldset className="panel">
-            <legend>Graduation target</legend>
+            <legend><span className="stepn">3</span>Graduation target</legend>
             <p className="hint">How much ETH buyers put into the curve before your token moves into its Ammora pool.</p>
             <div className="sizes" role="radiogroup">
               {SIZES.map((s) => {

@@ -5,7 +5,9 @@ export type Route =
   | { name: "token"; id: string }
   | { name: "create" }
   | { name: "portfolio" }
-  | { name: "about" };
+  | { name: "about" }
+  | { name: "activity" }
+  | { name: "watchlist" };
 
 export function parseHash(h: string): Route {
   const p = h.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -13,6 +15,8 @@ export function parseHash(h: string): Route {
   if (p[0] === "create") return { name: "create" };
   if (p[0] === "portfolio") return { name: "portfolio" };
   if (p[0] === "about") return { name: "about" };
+  if (p[0] === "activity") return { name: "activity" };
+  if (p[0] === "watchlist") return { name: "watchlist" };
   return { name: "explore" };
 }
 
@@ -22,6 +26,8 @@ export const href = {
   create: "#/create",
   portfolio: "#/portfolio",
   about: "#/about",
+  activity: "#/activity",
+  watchlist: "#/watchlist",
 };
 
 export function navigate(to: string) {

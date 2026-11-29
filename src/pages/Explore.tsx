@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
+import { formatEther } from "viem";
 import { useData, type Market } from "../lib/data";
-import { ago, eth, pctChange, short } from "../lib/format";
-import { href } from "../lib/router";
-import { Empty, SearchIcon, Spinner, Tiles, TokenAvatar } from "../ui";
+import { ago, compact, eth, pctChange, short } from "../lib/format";
+import { href, navigate } from "../lib/router";
+import { usePref, useWatchlist } from "../lib/prefs";
+import { Empty, Icon, SearchIcon, Sparkline, Spinner, StarButton, Tiles, TokenAvatar } from "../ui";
 
 type Tab = "trending" | "new" | "graduating" | "graduated";
 const TABS: Array<{ id: Tab; label: string }> = [
@@ -11,12 +13,15 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: "graduating", label: "Close to graduating" },
   { id: "graduated", label: "Graduated" },
 ];
+type SortKey = "mcap" | "vol24h" | "change24h" | "progress" | "createdAt" | "price";
 
 export default function Explore() {
   const { ready, markets } = useData();
   const [tab, setTab] = useState<Tab>("trending");
   const [q, setQ] = useState("");
-  const [limit, setLimit] = useState(24);
+  const [limit, setLimit] = useState(30);
+  const [view, setView] = usePref<"grid" | "table">("ondol.view", "grid");
+  const [sort, setSort] = useState<{ k: SortKey; dir: 1 | -1 } | null>(null);
 
   const totals = useMemo(() => {
     let vol = 0, trades = 0, grad = 0;
@@ -24,106 +29,130 @@ export default function Explore() {
     return { vol, trades, grad, count: markets.length };
   }, [markets]);
 
+  const trending = useMemo(() => {
+    const active = [...markets].sort((a, b) => b.vol24h - a.vol24h || (b.lastTradeAt ?? 0) - (a.lastTradeAt ?? 0));
+    return active.slice(0, 6);
+  }, [markets]);
+
   const closest = useMemo(
-    () => markets.filter((m) => m.status === 1 && m.progress > 0).sort((a, b) => b.progress - a.progress).slice(0, 3),
+    () => markets.filter((m) => m.status === 1 && m.progress > 0).sort((a, b) => b.progress - a.progress).slice(0, 4),
     [markets],
   );
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
     let xs = markets;
-    if (needle) {
-      xs = xs.filter((m) => m.name.toLowerCase().includes(needle) || m.symbol.toLowerCase().includes(needle) || m.token.toLowerCase() === needle || m.creator.toLowerCase() === needle);
-    }
+    if (needle) xs = xs.filter((m) => m.name.toLowerCase().includes(needle) || m.symbol.toLowerCase().includes(needle) || m.token.toLowerCase() === needle || m.creator.toLowerCase() === needle);
+    let out: Market[];
     switch (tab) {
-      case "new": return [...xs].sort((a, b) => b.block - a.block);
-      case "graduating": return xs.filter((m) => m.status === 1).sort((a, b) => b.progress - a.progress);
-      case "graduated": return xs.filter((m) => m.status >= 2).sort((a, b) => (b.lastTradeAt ?? b.createdAt) - (a.lastTradeAt ?? a.createdAt));
-      default: return [...xs].sort((a, b) => b.vol24h - a.vol24h || (b.lastTradeAt ?? 0) - (a.lastTradeAt ?? 0) || b.block - a.block);
+      case "new": out = [...xs].sort((a, b) => b.block - a.block); break;
+      case "graduating": out = xs.filter((m) => m.status === 1).sort((a, b) => b.progress - a.progress); break;
+      case "graduated": out = xs.filter((m) => m.status >= 2).sort((a, b) => (b.lastTradeAt ?? b.createdAt) - (a.lastTradeAt ?? a.createdAt)); break;
+      default: out = [...xs].sort((a, b) => b.vol24h - a.vol24h || (b.lastTradeAt ?? 0) - (a.lastTradeAt ?? 0) || b.block - a.block);
     }
-  }, [markets, tab, q]);
+    if (sort) out = [...out].sort((a, b) => ((a[sort.k] ?? -Infinity) as number) > ((b[sort.k] ?? -Infinity) as number) ? sort.dir : -sort.dir);
+    return out;
+  }, [markets, tab, q, sort]);
 
   return (
     <div className="page">
-      <section className="hero">
-        <div className="hero-copy">
-          <h1>Launch a token on GIWA. Trade it from the first block.</h1>
-          <p className="lede">
-            Every token on Ondol starts on an Ammora bonding curve. Buyers set the price as they go. When the curve
-            fills, the token graduates into a locked Ammora liquidity pool and keeps trading there.
-          </p>
-          <div className="row gap">
-            <a className="btn btn-primary btn-lg" href={href.create}>Create a token</a>
-            <a className="btn btn-ghost btn-lg" href={href.about}>How it works</a>
-          </div>
-          <dl className="hero-facts">
-            <div><dt>Tokens</dt><dd>{ready ? totals.count.toLocaleString("en-US") : "…"}</dd></div>
-            <div><dt>Graduated</dt><dd>{ready ? totals.grad : "…"}</dd></div>
-            <div><dt>Trades, 24h</dt><dd>{ready ? totals.trades : "…"}</dd></div>
-            <div><dt>Volume, 24h</dt><dd>{ready ? eth(totals.vol, 3) : "…"}</dd></div>
-          </dl>
+      <div className="page-head">
+        <div>
+          <h1>Explore</h1>
+          <p>Every token from Ammora's GIWA launch factory, live from the chain. Tokens trade on a bonding curve, then graduate into a locked Ammora pool.</p>
         </div>
-        <div className="hero-ondol" aria-label="Closest to graduation">
-          <h2 className="ondol-title">Closest to graduation</h2>
-          {!ready && <div className="center"><Spinner /></div>}
+        <div className="chips-stats" aria-label="Market totals">
+          <span className="chip-stat"><span className="live-dot" aria-hidden="true" />Tokens <b>{ready ? totals.count : "…"}</b></span>
+          <span className="chip-stat">Graduated <b>{ready ? totals.grad : "…"}</b></span>
+          <span className="chip-stat">Trades, 24h <b>{ready ? totals.trades : "…"}</b></span>
+          <span className="chip-stat">Volume, 24h <b>{ready ? eth(totals.vol, 3) : "…"}</b></span>
+        </div>
+      </div>
+
+      <section className="hero2" aria-label="Highlights">
+        <div>
+          <div className="section-head"><h2>Trending now</h2><a href={href.activity} className="muted">See live trades</a></div>
+          <div className="trend">
+            {!ready && Array.from({ length: 6 }, (_, i) => <div key={i} className="card skeleton" style={{ height: 150 }} />)}
+            {trending.map((m, i) => <TrendCard key={m.key} m={m} rank={i + 1} />)}
+          </div>
+        </div>
+        <div className="panel grad-board">
+          <h2><Icon.fire /> Closest to graduation</h2>
+          {!ready && <div className="center pad"><Spinner /></div>}
           {closest.map((m) => (
-            <a key={m.key} className="ondol-row" href={href.token(m.token)}>
-              <div className="ondol-row-top">
-                <TokenAvatar seed={m.token} image={m.meta.image} symbol={m.symbol} size={36} />
-                <div className="ondol-name">
-                  <strong>{m.name}</strong>
-                  <span>{m.symbol}</span>
-                </div>
-                <span className="ondol-pct">{Math.floor(m.progress * 100)}%</span>
+            <a key={m.key} className="grad-row" href={href.token(m.token)}>
+              <div className="grad-top">
+                <TokenAvatar seed={m.token} image={m.meta.image} symbol={m.symbol} size={30} />
+                <strong>{m.name} <span className="muted">{m.symbol}</span></strong>
+                <span className="grad-pct">{Math.floor(m.progress * 100)}%</span>
               </div>
-              <Tiles value={m.progress} count={14} size="lg" />
-              <span className="ondol-sub">{eth(Number(BigInt(m.quoteReserve)) / 1e18, 4)} of {eth(Number(BigInt(m.migrationQuoteThreshold)) / 1e18, 3)} raised</span>
+              <Tiles value={m.progress} count={14} />
+              <span className="grad-sub">{eth(Number(formatEther(BigInt(m.quoteReserve))), 4)} of {eth(Number(formatEther(BigInt(m.migrationQuoteThreshold))), 3)} raised</span>
             </a>
           ))}
           {ready && closest.length === 0 && <p className="muted">No curve has started filling yet.</p>}
         </div>
       </section>
 
-      <section className="market" aria-label="Tokens">
-        <div className="market-bar">
+      <section className="section" aria-label="All tokens">
+        <div className="toolbar">
           <div className="tabs" role="tablist">
             {TABS.map((t) => (
-              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? "tab active" : "tab"} onClick={() => { setTab(t.id); setLimit(24); }}>
-                {t.label}
-              </button>
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={tab === t.id ? "tab active" : "tab"} onClick={() => { setTab(t.id); setLimit(30); setSort(null); }}>{t.label}</button>
             ))}
           </div>
-          <label className="search">
+          <span className="grow" />
+          <label className="filter">
             <SearchIcon />
-            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search name, ticker or address" aria-label="Search tokens" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by name, ticker or address" aria-label="Filter tokens" />
           </label>
+          <div className="seg-view" role="group" aria-label="View">
+            <button type="button" className={view === "grid" ? "on" : ""} aria-pressed={view === "grid"} aria-label="Cards" onClick={() => setView("grid")}><Icon.grid /></button>
+            <button type="button" className={view === "table" ? "on" : ""} aria-pressed={view === "table"} aria-label="Table" onClick={() => setView("table")}><Icon.list /></button>
+          </div>
         </div>
 
         {!ready ? (
           <div className="grid">{Array.from({ length: 9 }, (_, i) => <div key={i} className="card skeleton" />)}</div>
         ) : list.length === 0 ? (
-          <Empty title={q ? "No token matches that search" : "Nothing here yet"} action={<a className="btn btn-primary" href={href.create}>Create the first one</a>}>
+          <Empty title={q ? "No token matches that filter" : "Nothing here yet"} action={<a className="btn btn-primary" href={href.create}>Create a token</a>}>
             {q ? "Try a ticker, a name, or paste a token address." : "Be the first to launch in this category."}
           </Empty>
+        ) : view === "grid" ? (
+          <div className="grid">{list.slice(0, limit).map((m) => <TokenCard key={m.key} m={m} />)}</div>
         ) : (
-          <>
-            <div className="grid">
-              {list.slice(0, limit).map((m) => <TokenCard key={m.key} m={m} />)}
-            </div>
-            {list.length > limit && (
-              <div className="center">
-                <button type="button" className="btn btn-ghost" onClick={() => setLimit((l) => l + 24)}>Show more ({list.length - limit} left)</button>
-              </div>
-            )}
-          </>
+          <MarketTable list={list.slice(0, limit)} sort={sort} setSort={setSort} />
+        )}
+        {ready && list.length > limit && (
+          <div className="center pad"><button type="button" className="btn btn-ghost" onClick={() => setLimit((l) => l + 30)}>Show more ({list.length - limit} left)</button></div>
         )}
       </section>
     </div>
   );
 }
 
+function TrendCard({ m, rank }: { m: Market; rank: number }) {
+  return (
+    <a className="trend-card" href={href.token(m.token)}>
+      <span className="trend-rank">#{rank}</span>
+      <div className="trend-top">
+        <TokenAvatar seed={m.token} image={m.meta.image} symbol={m.symbol} size={40} />
+        <div className="trend-id"><strong>{m.name}</strong><span>{m.symbol}</span></div>
+      </div>
+      <Sparkline points={m.spark} />
+      <div className="trend-nums">
+        <span>Market cap<b>{eth(m.mcap, 3)}</b></span>
+        <span>24h<b className={m.change24h == null || Math.abs(m.change24h) < 1e-4 ? "" : m.change24h > 0 ? "up" : "down"}>{pctChange(m.change24h)}</b></span>
+        <span>Volume<b>{m.vol24h ? eth(m.vol24h, 3) : "–"}</b></span>
+      </div>
+    </a>
+  );
+}
+
 export function TokenCard({ m }: { m: Market }) {
   const graduated = m.status >= 2;
+  const { has, toggle } = useWatchlist();
   return (
     <a className="card token-card" href={href.token(m.token)}>
       <div className="tc-top">
@@ -133,6 +162,7 @@ export function TokenCard({ m }: { m: Market }) {
           <span className="tc-sym">{m.symbol}</span>
         </div>
         {graduated ? <span className="badge badge-gold">{m.status === 2 ? "Ready to graduate" : "Graduated"}</span> : m.createdAt > Date.now() / 1000 - 3600 ? <span className="badge">New</span> : null}
+        <StarButton on={has(m.token)} onToggle={() => toggle(m.token)} label={m.symbol} />
       </div>
       {m.meta.description && <p className="tc-desc">{m.meta.description}</p>}
       <dl className="tc-nums">
@@ -149,5 +179,53 @@ export function TokenCard({ m }: { m: Market }) {
         <span>{ago(m.createdAt)}</span>
       </div>
     </a>
+  );
+}
+
+export function MarketTable({ list, sort, setSort }: { list: Market[]; sort: { k: SortKey; dir: 1 | -1 } | null; setSort: (s: { k: SortKey; dir: 1 | -1 } | null) => void }) {
+  const { has, toggle } = useWatchlist();
+  const H = ({ k, children, cls }: { k: SortKey; children: string; cls?: string }) => (
+    <th className={cls} aria-sort={sort?.k === k ? (sort.dir === 1 ? "ascending" : "descending") : "none"}>
+      <button type="button" className={sort?.k === k ? "on" : ""} onClick={() => setSort(sort?.k === k ? (sort.dir === -1 ? { k, dir: 1 } : null) : { k, dir: -1 })}>
+        {children}{sort?.k === k ? (sort.dir === -1 ? <Icon.down /> : <Icon.up />) : null}
+      </button>
+    </th>
+  );
+  return (
+    <div className="mtable-wrap">
+      <table className="mtable">
+        <thead>
+          <tr>
+            <th className="l">Token</th>
+            <H k="price">Price</H>
+            <H k="change24h">24h</H>
+            <H k="vol24h">Volume 24h</H>
+            <H k="mcap">Market cap</H>
+            <H k="progress" cls="hide-sm">Curve</H>
+            <H k="createdAt" cls="hide-sm">Age</H>
+            <th aria-label="Watchlist" />
+          </tr>
+        </thead>
+        <tbody>
+          {list.map((m) => (
+            <tr key={m.key} onClick={() => navigate(href.token(m.token))}>
+              <td className="l">
+                <a className="cell-token" href={href.token(m.token)} onClick={(e) => e.stopPropagation()}>
+                  <TokenAvatar seed={m.token} image={m.meta.image} symbol={m.symbol} size={28} />
+                  <span className="nm">{m.name}</span><span className="sy">{m.symbol}</span>
+                </a>
+              </td>
+              <td>{compact(m.price, 3)}</td>
+              <td className={m.change24h == null || Math.abs(m.change24h) < 1e-4 ? "muted" : m.change24h > 0 ? "up" : "down"}>{pctChange(m.change24h)}</td>
+              <td>{m.vol24h ? eth(m.vol24h, 4) : "–"}</td>
+              <td>{eth(m.mcap, 4)}</td>
+              <td className="hide-sm">{m.status >= 2 ? <span className="badge badge-gold">{m.status === 2 ? "Ready" : "Graduated"}</span> : `${Math.floor(m.progress * 100)}%`}</td>
+              <td className="hide-sm muted">{ago(m.createdAt)}</td>
+              <td onClick={(e) => e.stopPropagation()}><StarButton on={has(m.token)} onToggle={() => toggle(m.token)} label={m.symbol} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

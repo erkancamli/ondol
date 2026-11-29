@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsx scripts/check-constants.ts && tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview"
   },

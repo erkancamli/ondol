@@ -1,16 +1,21 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { DataProvider, useData } from "./lib/data";
 import { WalletProvider, useWallet } from "./lib/wallet";
 import { TxProvider, useTx } from "./lib/tx";
-import { href, useRoute } from "./lib/router";
-import { eth, short } from "./lib/format";
+import { href, useRoute, type Route } from "./lib/router";
+import { eth, pctChange, short } from "./lib/format";
 import { explorerTx, FAUCETS, publicClient } from "./lib/chain";
-import { Addr, Check, ExtLink, Logo, Modal, Spinner, X } from "./ui";
+import { useTheme, useWatchlist } from "./lib/prefs";
+import { Addr, Check, ExtLink, Icon, Logo, Modal, SearchIcon, Spinner, TokenAvatar, X } from "./ui";
 import Explore from "./pages/Explore";
-import TokenPage from "./pages/Token";
-import Create from "./pages/Create";
-import Portfolio from "./pages/Portfolio";
-import About from "./pages/About";
+import CommandPalette from "./components/CommandPalette";
+
+const TokenPage = lazy(() => import("./pages/Token"));
+const Create = lazy(() => import("./pages/Create"));
+const Portfolio = lazy(() => import("./pages/Portfolio"));
+const About = lazy(() => import("./pages/About"));
+const Activity = lazy(() => import("./pages/Activity"));
+const Watchlist = lazy(() => import("./pages/Watchlist"));
 
 export default function App() {
   return (
@@ -26,19 +31,40 @@ export default function App() {
 
 function Shell() {
   const route = useRoute();
+  useTheme();
+  const [palette, setPalette] = useState(false);
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); }
+      else if (e.key === "/" && !/input|textarea/i.test((e.target as HTMLElement)?.tagName ?? "")) { e.preventDefault(); setPalette(true); }
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, []);
+  useEffect(() => { setPalette(false); }, [route]);
   return (
     <>
       <a className="skip" href="#main">Skip to content</a>
-      <Header active={route.name} />
-      <NetworkBanner />
-      <main id="main" className="main">
-        {route.name === "explore" && <Explore />}
-        {route.name === "token" && <TokenPage id={route.id} />}
-        {route.name === "create" && <Create />}
-        {route.name === "portfolio" && <Portfolio />}
-        {route.name === "about" && <About />}
-      </main>
-      <Footer />
+      <div className="app">
+        <Sidebar route={route} />
+        <div className="main-col">
+          <Topbar onSearch={() => setPalette(true)} />
+          <NetworkBanner />
+          <main id="main" className="main">
+            <Suspense fallback={<div className="page center pad"><Spinner /></div>}>
+              {route.name === "explore" && <Explore />}
+              {route.name === "token" && <TokenPage id={route.id} />}
+              {route.name === "create" && <Create />}
+              {route.name === "portfolio" && <Portfolio />}
+              {route.name === "about" && <About />}
+              {route.name === "activity" && <Activity />}
+              {route.name === "watchlist" && <Watchlist />}
+            </Suspense>
+          </main>
+        </div>
+      </div>
+      <MobileTabs route={route} />
+      {palette && <CommandPalette onClose={() => setPalette(false)} />}
       <WalletPicker />
       <RunModal />
       <Toasts />
@@ -46,55 +72,113 @@ function Shell() {
   );
 }
 
-function Header({ active }: { active: string }) {
+function Sidebar({ route }: { route: Route }) {
+  const { markets, head, syncing } = useData();
+  const { list } = useWatchlist();
+  const [theme, setTheme] = useTheme();
+  const trending = useMemo(
+    () => [...markets].filter((m) => m.vol24h > 0).sort((a, b) => b.vol24h - a.vol24h).slice(0, 5),
+    [markets],
+  );
+  const nav = [
+    { to: href.explore, name: "explore", text: "Explore", icon: <Icon.explore /> },
+    { to: href.activity, name: "activity", text: "Live trades", icon: <Icon.activity /> },
+    { to: href.watchlist, name: "watchlist", text: "Watchlist", icon: <Icon.starNav />, count: list.length || undefined },
+    { to: href.portfolio, name: "portfolio", text: "Portfolio", icon: <Icon.wallet /> },
+    { to: href.about, name: "about", text: "How it works", icon: <Icon.book /> },
+  ];
+  const active = route.name === "token" ? "" : route.name;
+  return (
+    <aside className="side" aria-label="Main">
+      <a className="brand" href={href.explore} aria-label="Ondol home"><Logo /><span>ondol</span></a>
+      <a className="btn btn-primary side-cta" href={href.create}><Icon.plus /> Create a token</a>
+      <nav className="side-nav">
+        {nav.map((n) => (
+          <a key={n.name} href={n.to} className={active === n.name ? "active" : ""} aria-current={active === n.name ? "page" : undefined}>
+            {n.icon}<span>{n.text}</span>{n.count ? <span className="count">{n.count}</span> : null}
+          </a>
+        ))}
+      </nav>
+      {trending.length > 0 && (
+        <>
+          <span className="side-label">Trending today</span>
+          <div className="side-list">
+            {trending.map((m) => (
+              <a key={m.key} href={href.token(m.token)}>
+                <TokenAvatar seed={m.token} image={m.meta.image} symbol={m.symbol} size={22} />
+                <span className="nm">{m.symbol}</span>
+                <span className={`pc ${m.change24h == null ? "muted" : m.change24h >= 0 ? "up" : "down"}`}>{pctChange(m.change24h)}</span>
+              </a>
+            ))}
+          </div>
+        </>
+      )}
+      <div className="side-foot">
+        <div className="theme-toggle" role="group" aria-label="Theme">
+          <button type="button" className={theme === "dark" ? "on" : ""} onClick={() => setTheme("dark")}><Icon.moon /> Dark</button>
+          <button type="button" className={theme === "light" ? "on" : ""} onClick={() => setTheme("light")}><Icon.sun /> Light</button>
+        </div>
+        <span className="net"><i aria-hidden="true" />{syncing ? "Catching up" : head ? `GIWA Sepolia, block ${head.toLocaleString("en-US")}` : "Connecting to GIWA"}</span>
+        <div className="side-links">
+          <a href="https://ammora.org" target="_blank" rel="noopener noreferrer">Ammora</a>
+          <a href="https://github.com/erkancamli/ondol" target="_blank" rel="noopener noreferrer">GitHub</a>
+          <a href="https://faucet.giwa.io/" target="_blank" rel="noopener noreferrer">Faucet</a>
+        </div>
+      </div>
+    </aside>
+  );
+}
+
+function Topbar({ onSearch }: { onSearch: () => void }) {
   const { account, openPicker, wrongChain, switchChain } = useWallet();
-  const [bal, setBal] = useState<bigint | null>(null);
-  const [menu, setMenu] = useState(false);
   const { head } = useData();
+  const [bal, setBal] = useState<bigint | null>(null);
   useEffect(() => {
     if (!account) { setBal(null); return; }
     publicClient.getBalance({ address: account }).then(setBal).catch(() => {});
   }, [account, head]);
-  const links = [
-    { to: href.explore, name: "explore", text: "Explore" },
-    { to: href.create, name: "create", text: "Create a token" },
-    { to: href.portfolio, name: "portfolio", text: "Portfolio" },
-    { to: href.about, name: "about", text: "How it works" },
-  ];
+  const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
   return (
-    <header className="header">
-      <div className="header-in">
-        <a className="brand" href={href.explore} aria-label="Ondol home">
-          <Logo />
-          <span>Ondol</span>
-        </a>
-        <nav className={`nav${menu ? " open" : ""}`} aria-label="Main">
-          {links.map((l) => (
-            <a key={l.name} href={l.to} className={active === l.name ? "active" : ""} aria-current={active === l.name ? "page" : undefined} onClick={() => setMenu(false)}>{l.text}</a>
-          ))}
-        </nav>
-        <div className="header-right">
-          <span className="net-pill" title="Ondol runs on the GIWA Sepolia testnet">
-            <i aria-hidden="true" />GIWA Sepolia
-          </span>
-          {account ? (
-            wrongChain ? (
-              <button type="button" className="btn btn-warn" onClick={() => void switchChain()}>Switch network</button>
-            ) : (
-              <button type="button" className="btn btn-ghost acct" onClick={() => openPicker(true)}>
-                {bal !== null && <span className="acct-bal">{eth(Number(bal) / 1e18, 4)}</span>}
-                <span>{short(account)}</span>
-              </button>
-            )
+    <header className="topbar">
+      <a className="brand" href={href.explore} aria-label="Ondol home"><Logo size={28} /><span>ondol</span></a>
+      <button type="button" className="search-trigger" onClick={onSearch} aria-label="Search tokens">
+        <SearchIcon /><span>Search tokens, tickers, addresses</span><kbd>{mac ? "⌘" : "Ctrl"} K</kbd>
+      </button>
+      <div className="top-right">
+        {account ? (
+          wrongChain ? (
+            <button type="button" className="btn btn-warn" onClick={() => void switchChain()}>Switch network</button>
           ) : (
-            <button type="button" className="btn btn-primary" onClick={() => openPicker(true)}>Connect wallet</button>
-          )}
-          <button type="button" className="menu-btn" aria-label="Menu" aria-expanded={menu} onClick={() => setMenu((m) => !m)}>
-            <span /><span /><span />
-          </button>
-        </div>
+            <button type="button" className="btn btn-ghost acct" onClick={() => openPicker(true)}>
+              <span className="acct-dot" aria-hidden="true" />
+              {bal !== null && <span className="acct-bal">{eth(Number(bal) / 1e18, 4)}</span>}
+              <span>{short(account)}</span>
+            </button>
+          )
+        ) : (
+          <button type="button" className="btn btn-primary" onClick={() => openPicker(true)}>Connect wallet</button>
+        )}
       </div>
     </header>
+  );
+}
+
+function MobileTabs({ route }: { route: Route }) {
+  const items = [
+    { to: href.explore, name: "explore", text: "Explore", icon: <Icon.explore /> },
+    { to: href.activity, name: "activity", text: "Live", icon: <Icon.activity /> },
+    { to: href.create, name: "create", text: "Create", icon: <Icon.plus />, plus: true },
+    { to: href.watchlist, name: "watchlist", text: "Watchlist", icon: <Icon.starNav /> },
+    { to: href.portfolio, name: "portfolio", text: "Portfolio", icon: <Icon.wallet /> },
+  ];
+  return (
+    <nav className="mobile-tabs" aria-label="Main">
+      {items.map((i) => (
+        <a key={i.name} href={i.to} className={`${route.name === i.name ? "active" : ""}${i.plus ? " plus" : ""}`}>
+          <span className="ico">{i.icon}</span>{i.text}
+        </a>
+      ))}
+    </nav>
   );
 }
 
@@ -191,7 +275,7 @@ function RunModal() {
                 {s.state === "failed" && "Stopped"}
                 {s.state === "skipped" && "Not sent"}
                 {s.state === "idle" && "Next"}
-                {s.hash && <> <a className="step-link" href={explorerTx(s.hash)} target="_blank" rel="noreferrer">view transaction</a></>}
+                {s.hash && <a className="step-link" href={explorerTx(s.hash)} target="_blank" rel="noopener noreferrer">view transaction</a>}
               </span>
             </span>
           </li>
@@ -216,44 +300,10 @@ function Toasts() {
       {toasts.map((t) => (
         <div key={t.id} className={`toast toast-${t.kind}`}>
           <span>{t.text}</span>
-          {t.hash && <a href={explorerTx(t.hash)} target="_blank" rel="noreferrer">View</a>}
+          {t.hash && <a href={explorerTx(t.hash)} target="_blank" rel="noopener noreferrer">View</a>}
           <button type="button" className="icon-btn" aria-label="Dismiss" onClick={() => dismiss(t.id)}><X /></button>
         </div>
       ))}
     </div>
-  );
-}
-
-function Footer() {
-  const { head, syncing } = useData();
-  return (
-    <footer className="footer">
-      <div className="footer-in">
-        <div>
-          <div className="brand brand-sm"><Logo /><span>Ondol</span></div>
-          <p className="muted">A token launchpad and exchange for GIWA, built on the Ammora SDK. Testnet only: tokens here have no value.</p>
-        </div>
-        <div className="footer-cols">
-          <div>
-            <h4>Ondol</h4>
-            <a href={href.explore}>Explore</a>
-            <a href={href.create}>Create a token</a>
-            <a href={href.about}>How it works</a>
-            <ExtLink href="https://github.com/erkancamli/ondol">Source code</ExtLink>
-          </div>
-          <div>
-            <h4>Network</h4>
-            <ExtLink href="https://ammora.org">Ammora</ExtLink>
-            <ExtLink href="https://www.npmjs.com/package/@ammora-protocol/sdk">Ammora SDK</ExtLink>
-            <ExtLink href="https://sepolia-explorer.giwa.io">GIWA explorer</ExtLink>
-            <ExtLink href="https://faucet.giwa.io/">GIWA faucet</ExtLink>
-          </div>
-        </div>
-      </div>
-      <div className="footer-base">
-        <span>Built by ecamli</span>
-        <span className="sync">{syncing ? <><Spinner small /> Catching up</> : head ? <>Synced to block {head.toLocaleString("en-US")}</> : "Connecting"}</span>
-      </div>
-    </footer>
   );
 }

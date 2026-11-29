@@ -1,19 +1,8 @@
-import {
-  ammoraLaunchFactoryV4Abi,
-  ammoraLaunchPoolV4Abi,
-} from "@ammora-protocol/sdk";
-import {
-  erc20Abi,
-  getAbiItem,
-  type Address,
-  type PublicClient,
-} from "viem";
+import { erc20Abi, type Address, type PublicClient } from "viem";
+import { curveAbi, launchCreatedEvent, swapEvent } from "./abi";
 import { FACTORY, LOG_SPAN, MULTICALL3 } from "./constants";
 import { parseMetadataURI, type TokenMeta } from "./metadata";
 
-export const launchCreatedEvent = getAbiItem({ abi: ammoraLaunchFactoryV4Abi, name: "LaunchCreated" });
-export const swapEvent = getAbiItem({ abi: ammoraLaunchPoolV4Abi, name: "Swap" });
-export const migratedEvent = getAbiItem({ abi: ammoraLaunchPoolV4Abi, name: "MigratedV4" });
 
 /** Curve status as stored by the V4 pool. */
 export const STATUS = { Active: 1, ReadyToMigrate: 2, Migrated: 3 } as const;
@@ -151,13 +140,13 @@ export async function readLaunchStates(client: PublicClient, raws: Array<Raw | L
       { address: r.token, abi: erc20Abi, functionName: "symbol" },
       { address: r.token, abi: erc20Abi, functionName: "decimals" },
       { address: r.token, abi: erc20Abi, functionName: "totalSupply" },
-      { address: r.curve, abi: ammoraLaunchPoolV4Abi, functionName: "status" },
-      { address: r.curve, abi: ammoraLaunchPoolV4Abi, functionName: "sqrtPrice" },
-      { address: r.curve, abi: ammoraLaunchPoolV4Abi, functionName: "baseReserve" },
-      { address: r.curve, abi: ammoraLaunchPoolV4Abi, functionName: "quoteReserve" },
-      { address: r.curve, abi: ammoraLaunchPoolV4Abi, functionName: "migrationQuoteThreshold" },
-      { address: r.curve, abi: ammoraLaunchPoolV4Abi, functionName: "canonicalPool" },
-      { address: r.curve, abi: ammoraLaunchPoolV4Abi, functionName: "currentFeeBps" },
+      { address: r.curve, abi: curveAbi, functionName: "status" },
+      { address: r.curve, abi: curveAbi, functionName: "sqrtPrice" },
+      { address: r.curve, abi: curveAbi, functionName: "baseReserve" },
+      { address: r.curve, abi: curveAbi, functionName: "quoteReserve" },
+      { address: r.curve, abi: curveAbi, functionName: "migrationQuoteThreshold" },
+      { address: r.curve, abi: curveAbi, functionName: "canonicalPool" },
+      { address: r.curve, abi: curveAbi, functionName: "currentFeeBps" },
     ] as const);
     const results = await withRetry(() => client.multicall({
       contracts: calls as never,

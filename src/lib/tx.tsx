@@ -1,10 +1,8 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { BaseError, ContractFunctionRevertedError, type Hex, type TransactionReceipt } from "viem";
-import { ammoraContractErrorAbi } from "@ammora-protocol/sdk";
-import { decodeErrorResult } from "viem";
 import { publicClient } from "./chain";
 import { friendlyWalletError, useWallet } from "./wallet";
-import { TradeError, type Step } from "./trade";
+import { TradeError, type Step } from "./steps";
 
 export type StepState = "idle" | "wallet" | "pending" | "done" | "failed" | "skipped";
 export type RunState = {
@@ -36,17 +34,24 @@ export function explainError(e: unknown): string {
     const revert = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
     const name = revert?.data?.errorName;
     if (name) return revertText(name);
-    const raw = (e.walk((x) => typeof (x as { data?: unknown }).data === "string") as { data?: Hex } | null)?.data;
-    if (raw && raw.length >= 10) {
-      try {
-        const d = decodeErrorResult({ abi: ammoraContractErrorAbi, data: raw });
-        return revertText(d.errorName);
-      } catch { /* fall through */ }
-    }
   }
   const named = String((e as Error)?.message ?? "").match(/Error: ([A-Z][A-Za-z0-9]+)\(\)/);
   if (named) return revertText(named[1]!);
   return friendlyWalletError(e);
+}
+
+/** Same as explainError, but also decodes raw Ammora custom errors (loads the SDK ABI on demand). */
+export async function explainErrorDeep(e: unknown): Promise<string> {
+  if (e instanceof BaseError) {
+    const raw = (e.walk((x) => typeof (x as { data?: unknown }).data === "string") as { data?: Hex } | null)?.data;
+    if (raw && raw.length >= 10) {
+      try {
+        const [{ ammoraContractErrorAbi }, { decodeErrorResult }] = await Promise.all([import("@ammora-protocol/sdk"), import("viem")]);
+        return revertText(decodeErrorResult({ abi: ammoraContractErrorAbi, data: raw }).errorName);
+      } catch { /* fall through */ }
+    }
+  }
+  return explainError(e);
 }
 
 function revertText(name: string): string {
@@ -105,7 +110,7 @@ export function TxProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         state.steps[i]!.state = "failed";
         for (let j = i + 1; j < steps.length; j++) state.steps[j]!.state = "skipped";
-        state.error = explainError(e);
+        state.error = await explainErrorDeep(e);
         state.finished = true;
         push();
         return false;

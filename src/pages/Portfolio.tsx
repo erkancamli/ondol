@@ -1,26 +1,26 @@
 import { useEffect, useMemo, useState } from "react";
 import { erc20Abi, formatUnits, type Address } from "viem";
-import { ammoraLaunchFactoryV4Abi, buildClaimFeeVaultFor, feeVaultAbi } from "@ammora-protocol/sdk";
+import { factoryAbi, feeVaultReadAbi } from "../lib/abi";
 import { useWallet } from "../lib/wallet";
 import { useData, type Market } from "../lib/data";
 import { useTx } from "../lib/tx";
 import { publicClient } from "../lib/chain";
 import { FACTORY, MULTICALL3, WETH } from "../lib/constants";
 import { compact, eth } from "../lib/format";
-import { unwrapStep, type Step } from "../lib/trade";
+import { unwrapStep, type Step } from "../lib/steps";
 import { href } from "../lib/router";
 import { Empty, Spinner, Tiles, TokenAvatar } from "../ui";
 import { TokenCard } from "./Explore";
 
 let feeVaultCache: Address | null = null;
 async function feeVault() {
-  feeVaultCache ??= (await publicClient.readContract({ address: FACTORY, abi: ammoraLaunchFactoryV4Abi, functionName: "feeVault" })) as Address;
+  feeVaultCache ??= (await publicClient.readContract({ address: FACTORY, abi: factoryAbi, functionName: "feeVault" })) as Address;
   return feeVaultCache;
 }
 
 export default function Portfolio() {
   const { account, openPicker } = useWallet();
-  const { markets, ready, head } = useData();
+  const { markets, ready, head, swaps } = useData();
   const { start } = useTx();
   const [bals, setBals] = useState<Map<string, bigint> | null>(null);
   const [weth, setWeth] = useState<bigint | null>(null);
@@ -43,7 +43,7 @@ export default function Portfolio() {
         publicClient.readContract({ address: WETH, abi: erc20Abi, functionName: "balanceOf", args: [account] }),
         feeVault(),
       ]);
-      const owed = (await publicClient.readContract({ address: vault, abi: feeVaultAbi, functionName: "claimable", args: [WETH, account] })) as bigint;
+      const owed = (await publicClient.readContract({ address: vault, abi: feeVaultReadAbi, functionName: "claimable", args: [WETH, account] })) as bigint;
       if (!live) return;
       setBals(map); setWeth(w); setFees(owed);
     })().catch(() => { if (live) setBals(new Map()); });
@@ -51,13 +51,48 @@ export default function Portfolio() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account, ready, markets.length, head, tick]);
 
+  // Average cost per token from this wallet's own curve trades.
+  const pnl = useMemo(() => {
+    const out = new Map<string, { qty: number; cost: number; realized: number; spent: number }>();
+    if (!account) return out;
+    const me = account.toLowerCase();
+    for (const m of markets) {
+      const rows = swaps[m.key];
+      if (!rows) continue;
+      let qty = 0, cost = 0, realized = 0, spent = 0;
+      for (const r of rows) {
+        if (r[2].toLowerCase() !== me) continue;
+        const e = Number(formatUnits(BigInt(r[3]), 18));
+        const q = Number(formatUnits(BigInt(r[4]), m.decimals));
+        if (r[1] === 0) { qty += q; cost += e; spent += e; }
+        else if (qty > 0) { const sold = Math.min(q, qty); const avg = cost / qty; cost -= avg * sold; realized += e - avg * sold; qty -= sold; }
+      }
+      if (spent > 0) out.set(m.key, { qty, cost, realized, spent });
+    }
+    return out;
+  }, [account, markets, swaps]);
+
   const holdings = useMemo(() => {
     if (!bals) return [];
     return markets
       .filter((m) => bals.has(m.key))
-      .map((m) => ({ m, amount: bals.get(m.key)!, value: Number(formatUnits(bals.get(m.key)!, m.decimals)) * m.price }))
+      .map((m) => {
+        const amount = bals.get(m.key)!;
+        const held = Number(formatUnits(amount, m.decimals));
+        const value = held * m.price;
+        const p = pnl.get(m.key);
+        const costHeld = p && p.qty > 0 ? (p.cost / p.qty) * Math.min(held, p.qty) : null;
+        const unreal = costHeld != null ? held * m.price - costHeld : null;
+        return { m, amount, value, costHeld, unreal, realized: p?.realized ?? 0 };
+      })
       .sort((a, b) => b.value - a.value);
-  }, [bals, markets]);
+  }, [bals, markets, pnl]);
+  const totalPnl = useMemo(() => {
+    let r = 0, u = 0;
+    for (const v of pnl.values()) r += v.realized;
+    for (const h of holdings) u += h.unreal ?? 0;
+    return r + u;
+  }, [pnl, holdings]);
   const mine = useMemo(() => (account ? markets.filter((m) => m.creator.toLowerCase() === account.toLowerCase()) : []), [markets, account]);
   const total = holdings.reduce((s, h) => s + h.value, 0);
 
@@ -73,6 +108,7 @@ export default function Portfolio() {
 
   const claim = async () => {
     const vault = await feeVault();
+    const { buildClaimFeeVaultFor } = await import("@ammora-protocol/sdk");
     const tx = buildClaimFeeVaultFor(WETH, account, account);
     const steps: Step[] = [
       { kind: "claim", label: "Claim trading fees", send: (w, acc) => w.sendTransaction({ account: acc, chain: w.chain, to: vault, data: tx.data }) },
@@ -91,12 +127,17 @@ export default function Portfolio() {
 
   return (
     <div className="page portfolio">
-      <h1>Portfolio</h1>
+      <div className="page-head"><div><h1>Portfolio</h1><p>Your Ondol tokens, what they cost you, the fees your launches earned and wrapped ETH waiting to come back.</p></div></div>
       <div className="pf-top">
         <div className="panel pf-card">
           <span className="stat-label">Ondol tokens, estimated value</span>
           <span className="pf-big">{bals ? eth(total, 5) : <Spinner small />}</span>
           {bals && <span className="muted">{holdings.length === 1 ? "1 token held" : `${holdings.length} tokens held`}</span>}
+        </div>
+        <div className="panel pf-card">
+          <span className="stat-label">Profit and loss on Ondol trades</span>
+          <span className={`pf-big ${totalPnl > 0 ? "up" : totalPnl < 0 ? "down" : ""}`}>{bals ? `${totalPnl > 0 ? "+" : ""}${eth(totalPnl, 5)}` : <Spinner small />}</span>
+          <span className="muted">Realized and open, from your curve trades</span>
         </div>
         <div className="panel pf-card">
           <span className="stat-label">Trading fees to claim</span>
@@ -117,13 +158,15 @@ export default function Portfolio() {
         ) : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Token</th><th>Amount</th><th>Value</th><th>Progress</th></tr></thead>
+              <thead><tr><th>Token</th><th>Amount</th><th>Value</th><th>Cost</th><th>Open P&amp;L</th><th>Progress</th></tr></thead>
               <tbody>
-                {holdings.map(({ m, amount, value }) => (
+                {holdings.map(({ m, amount, value, costHeld, unreal }) => (
                   <tr key={m.key}>
                     <td><a className="cell-token" href={href.token(m.token)}><TokenAvatar seed={m.token} image={m.meta.image} symbol={m.symbol} size={28} /> <span>{m.name}</span> <span className="muted">{m.symbol}</span></a></td>
                     <td>{compact(Number(formatUnits(amount, m.decimals)))}</td>
                     <td>{eth(value, 5)}</td>
+                    <td>{costHeld == null ? <span className="muted">Received</span> : eth(costHeld, 5)}</td>
+                    <td className={unreal == null ? "muted" : unreal >= 0 ? "up" : "down"}>{unreal == null ? "–" : `${unreal >= 0 ? "+" : ""}${eth(unreal, 5)}${costHeld ? ` (${((unreal / costHeld) * 100).toFixed(1)}%)` : ""}`}</td>
                     <td><Tiles value={m.progress} graduated={m.status >= 2} size="sm" count={10} /></td>
                   </tr>
                 ))}

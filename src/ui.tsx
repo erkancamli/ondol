@@ -180,11 +180,65 @@ export const Gear = () => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1z" /></svg>
 );
 
-export function Logo() {
+export function Logo({ size = 30 }: { size?: number }) {
   return (
-    <svg width="30" height="26" viewBox="0 0 30 26" aria-hidden="true" className="logo-mark">
-      <path d="M1 9 Q15 -1 29 9 L29 12 L1 12 Z" fill="currentColor" />
-      <path d="M3 14 h6 v4 a3 3 0 0 1 -6 0z M12 14 h6 v4 a3 3 0 0 1 -6 0z M21 14 h6 v4 a3 3 0 0 1 -6 0z" fill="var(--green)" />
+    <svg width={size} height={size} viewBox="0 0 40 40" aria-hidden="true" className="logo-mark">
+      <rect width="40" height="40" rx="11" fill="var(--accent)" />
+      <path d="M6 17.5 C11 18.5 15 14.5 20 10.5 C25 14.5 29 18.5 34 17.5 L34 21 C29 22 25 18.5 20 15 C15 18.5 11 22 6 21 Z" fill="var(--accent-ink)" />
+      <rect x="11" y="24.5" width="18" height="6" rx="3" fill="var(--accent-ink)" />
+    </svg>
+  );
+}
+
+/* line icons, 20px grid */
+const I = ({ d, size = 18 }: { d: ReactNode; size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{d}</svg>
+);
+export const Icon = {
+  explore: () => <I d={<><circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></>} />,
+  activity: () => <I d={<path d="M3 12h4l3-8 4 16 3-8h4" />} />,
+  plus: () => <I d={<path d="M12 5v14M5 12h14" />} />,
+  star: ({ on }: { on?: boolean }) => <svg width="16" height="16" viewBox="0 0 24 24" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" /></svg>,
+  starNav: () => <I d={<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" />} />,
+  wallet: () => <I d={<><rect x="3" y="6" width="18" height="13" rx="2.5" /><path d="M16 12.5h2M3 9h15" /></>} />,
+  book: () => <I d={<><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v15H6.5A2.5 2.5 0 0 0 4 20.5z" /><path d="M4 20.5A2.5 2.5 0 0 0 6.5 23H20" /></>} />,
+  grid: () => <I size={16} d={<><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></>} />,
+  list: () => <I size={16} d={<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />} />,
+  sun: () => <I size={15} d={<><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>} />,
+  moon: () => <I size={15} d={<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" />} />,
+  back: () => <I size={16} d={<path d="M15 18l-6-6 6-6" />} />,
+  fire: () => <I size={16} d={<path d="M12 3c1 3 5 5 5 10a5 5 0 0 1-10 0c0-2 1-3.5 2-4.5 0 2 1 3 2 3 0-3-1-5 1-8.5z" />} />,
+  up: () => <I size={12} d={<path d="M6 15l6-6 6 6" />} />,
+  down: () => <I size={12} d={<path d="M6 9l6 6 6-6" />} />,
+};
+
+export function StarButton({ on, onToggle, label }: { on: boolean; onToggle: () => void; label: string }) {
+  return (
+    <button
+      type="button"
+      className={`star${on ? " on" : ""}`}
+      aria-pressed={on}
+      aria-label={on ? `Remove ${label} from watchlist` : `Add ${label} to watchlist`}
+      title={on ? "In your watchlist" : "Add to watchlist"}
+      onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggle(); }}
+    >
+      <Icon.star on={on} />
+    </button>
+  );
+}
+
+/** Tiny price line from the last trades. */
+export function Sparkline({ points, width = 240, height = 36 }: { points: number[]; width?: number; height?: number }) {
+  if (points.length < 2) return <svg className="spark" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true"><line x1="0" x2={width} y1={height / 2} y2={height / 2} stroke="var(--line)" strokeDasharray="3 4" /></svg>;
+  const lo = Math.min(...points), hi = Math.max(...points);
+  const x = (i: number) => (i / (points.length - 1)) * width;
+  const y = (v: number) => (hi === lo ? height / 2 : 2 + (1 - (v - lo) / (hi - lo)) * (height - 4));
+  const d = points.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  const dir = points[points.length - 1]! >= points[0]! ? "up" : "down";
+  return (
+    <svg className="spark" viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" aria-hidden="true">
+      <path className={`a-${dir}`} d={`${d} L${width},${height} L0,${height} Z`} />
+      <path className={`l ${dir}`} d={d} vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

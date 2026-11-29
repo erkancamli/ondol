@@ -1,5 +1,4 @@
-import { AMMORA_PROTOCOL_TRADING_FEE_SHARE_BPS } from "@ammora-protocol/sdk";
-import { CONFIG_REGISTRY, FACTORY, WETH } from "../lib/constants";
+import { CONFIG_REGISTRY, FACTORY, PROTOCOL_FEE_SHARE_BPS, WETH } from "../lib/constants";
 import { FAUCETS } from "../lib/chain";
 import { href } from "../lib/router";
 import { Addr, ExtLink, Tiles } from "../ui";
@@ -44,7 +43,7 @@ export default function About() {
         </details>
         <details>
           <summary>Who earns the trading fees?</summary>
-          <p>Curve trades pay a 1% fee. Ammora keeps {AMMORA_PROTOCOL_TRADING_FEE_SHARE_BPS / 100}% of it; the rest goes to the token's creator through the Ammora fee vault. Creators claim it from their portfolio.</p>
+          <p>Curve trades pay a 1% fee. Ammora keeps {PROTOCOL_FEE_SHARE_BPS / 100}% of it; the rest goes to the token's creator through the Ammora fee vault. Creators claim it from their portfolio.</p>
         </details>
         <details>
           <summary>Which tokens does Ondol list?</summary>
