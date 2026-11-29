@@ -104,16 +104,22 @@ export type MarketRef = { curve: Address; token: Address; pool: Address };
 export type MarketLogs = { swaps: Record<string, SwapRow[]>; transfers: Array<[string, string, string, string, number, number]> }; // token, from, to, value, block, logIndex
 
 /** One pass over curve swaps, graduated pool swaps and token transfers for the given markets. */
-export async function scanMarketLogs(client: PublicClient, markets: MarketRef[], from: bigint, to: bigint, concurrency = 6, onProgress?: (done: number, total: number) => void): Promise<MarketLogs> {
+export async function scanMarketLogs(client: PublicClient, markets: MarketRef[], from: bigint, to: bigint, concurrency = 6, onProgress?: (done: number, total: number) => void, wide = false, only?: "swaps" | "transfers"): Promise<MarketLogs> {
   const out: MarketLogs = { swaps: {}, transfers: [] };
   markets = [...new Map(markets.map((m) => [m.curve.toLowerCase(), m])).values()];
   if (markets.length === 0 || from > to) return out;
   const byCurve = new Map(markets.map((m) => [m.curve.toLowerCase(), m]));
   const byPool = new Map(markets.filter((m) => m.pool !== zeroAddress).map((m) => [m.pool.toLowerCase(), m]));
   const tokens = new Set(markets.map((m) => m.token.toLowerCase()));
-  const addresses = [...markets.map((m) => m.curve), ...markets.map((m) => m.token), ...[...byPool.values()].map((m) => m.pool)];
-  const groups: Address[][] = [];
-  for (let i = 0; i < addresses.length; i += 400) groups.push(addresses.slice(i, i + 400));
+  const addresses = only === "transfers" ? markets.map((m) => m.token)
+    : only === "swaps" ? [...markets.map((m) => m.curve), ...[...byPool.values()].map((m) => m.pool)]
+    : [...markets.map((m) => m.curve), ...markets.map((m) => m.token), ...[...byPool.values()].map((m) => m.pool)];
+  const events = only === "transfers" ? [transferEvent] : only === "swaps" ? [swapEvent, poolSwapConcentratedEvent, poolSwapCompoundingEvent] : [swapEvent, poolSwapConcentratedEvent, poolSwapCompoundingEvent, transferEvent];
+  // wide: one request without an address filter, matched here. Its cost does not grow with the
+  // number of tokens, which suits short live windows; long backfills keep address groups.
+  const groups: Array<Address[] | undefined> = [];
+  if (wide && only === "swaps") groups.push(undefined);
+  else for (let i = 0; i < addresses.length; i += 400) groups.push(addresses.slice(i, i + 400));
   const rs = ranges(from, to);
   const jobs = rs.flatMap((r) => groups.map((g) => [r, g] as const));
   let done = 0;
@@ -125,8 +131,8 @@ export async function scanMarketLogs(client: PublicClient, markets: MarketRef[],
   const viaExecutor: Array<[string, SwapRow]> = [];
   await mapLimit(jobs, concurrency, async ([[a, b], g]) => {
     const logs = await withRetry(() => client.getLogs({
-      address: g,
-      events: [swapEvent, poolSwapConcentratedEvent, poolSwapCompoundingEvent, transferEvent],
+      ...(g ? { address: g } : {}),
+      events,
       fromBlock: a,
       toBlock: b,
       strict: true,

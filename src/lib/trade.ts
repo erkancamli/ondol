@@ -8,7 +8,7 @@ import {
   giwaSepoliaAutoRouteDeployment,
 } from "@ammora-protocol/sdk";
 import { erc20Abi, maxUint256, type Address } from "viem";
-import { balanceOf, TradeError, unwrapStep, wrapStep, type Step } from "./steps";
+import { approveCallStep, balanceOf, callStep, TradeError, unwrapStep, wrapStep, type Step } from "./steps";
 export { TradeError, unwrapStep, type Step } from "./steps";
 import { publicClient } from "./chain";
 import { CORE, LAUNCH, REFERRER, WETH } from "./constants";
@@ -48,11 +48,7 @@ async function allowance(token: Address, owner: Address, spender: Address) {
 
 
 function approveStep(token: Address, spender: Address, amount: bigint, symbol: string, unlimited: boolean): Step {
-  return {
-    kind: "approve",
-    label: t("Allow {0} spending", symbol),
-    send: (w, account) => w.writeContract({ account, chain: w.chain, address: token, abi: erc20Abi, functionName: "approve", args: [spender, unlimited ? maxUint256 : amount] }),
-  };
+  return approveCallStep(token, spender, unlimited ? maxUint256 : amount, t("Allow {0} spending", symbol));
 }
 
 /* ---------------------------------- curve ---------------------------------- */
@@ -132,10 +128,7 @@ export async function planCurveTrade(params: {
     if (allow < amountIn) steps.push(approveStep(tokenIn, m.curve, amountIn, side === "buy" ? "WETH" : m.symbol, params.unlimitedApproval));
 
     let wethBefore = 0n;
-    steps.push({
-      kind: "swap",
-      label: side === "buy" ? t("Buy {0}", m.symbol) : t("Sell {0}", m.symbol),
-      send: async (w, acc) => {
+    steps.push(callStep("swap", side === "buy" ? t("Buy {0}", m.symbol) : t("Sell {0}", m.symbol), async (acc) => {
         wethBefore = await balanceOf(WETH, acc);
         // Re-quote right before signing so the minimum output reflects the latest curve state.
         const fresh = await client.quoteExactInput(amountIn, baseForQuote);
@@ -152,9 +145,8 @@ export async function planCurveTrade(params: {
           deadline: await deadline(),
           ...(REFERRER ? { referrer: REFERRER } : {}),
         });
-        return w.sendTransaction({ account: acc, chain: w.chain, to: plan.transaction.to, data: plan.transaction.data, value: plan.transaction.value ?? 0n });
-      },
-    });
+        return { to: plan.transaction.to, data: plan.transaction.data, value: plan.transaction.value ?? 0n };
+    }));
     if (side === "sell" && params.receiveEth) {
       steps.push(unwrapStep(async () => {
         const now = await balanceOf(WETH, account);
@@ -273,10 +265,7 @@ export async function planPoolTrade(params: {
     if (allow < amountIn) steps.push(approveStep(tokenIn, spender, amountIn, side === "buy" ? "WETH" : m.symbol, params.unlimitedApproval));
     let wethBefore = 0n;
     const minimumOut = quote.minimumOut;
-    steps.push({
-      kind: "swap",
-      label: side === "buy" ? t("Buy {0}", m.symbol) : t("Sell {0}", m.symbol),
-      send: async (w, acc) => {
+    steps.push(callStep("swap", side === "buy" ? t("Buy {0}", m.symbol) : t("Sell {0}", m.symbol), async (acc) => {
         wethBefore = await balanceOf(WETH, acc);
         let fresh;
         try {
@@ -285,9 +274,8 @@ export async function planPoolTrade(params: {
           throw new TradeError(poolErrorMessage(e));
         }
         if (fresh.quote.minimumAmountOut < minimumOut) throw new TradeError(t("The price moved past your slippage limit. Review the new quote."));
-        return w.sendTransaction({ account: acc, chain: w.chain, to: fresh.transaction.to, data: fresh.transaction.data, value: 0n });
-      },
-    });
+        return { to: fresh.transaction.to, data: fresh.transaction.data, value: 0n };
+    }));
     if (side === "sell" && params.receiveEth) {
       steps.push(unwrapStep(async () => {
         const now = await balanceOf(WETH, account);

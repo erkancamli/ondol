@@ -4,11 +4,14 @@ import { BaseError, ContractFunctionRevertedError, type Hex, type TransactionRec
 import { publicClient } from "./chain";
 import { friendlyWalletError, useWallet } from "./wallet";
 import { TradeError, type Step } from "./steps";
+import { CHAIN_ID } from "./constants";
 
-export type StepState = "idle" | "wallet" | "pending" | "done" | "failed" | "skipped";
+export type StepState = "idle" | "preparing" | "wallet" | "pending" | "done" | "failed" | "skipped";
 export type RunState = {
   title: string;
-  steps: Array<{ label: string; kind: Step["kind"]; state: StepState; hash?: Hex }>;
+  /** How many leading steps the wallet confirms together (EIP-5792 batch). */
+  bundled?: number;
+  steps: Array<{ label: string; kind: Step["kind"]; state: StepState; hash?: Hex; prepareLabel?: string; since?: number }>;
   current: number;
   error: string | null;
   finished: boolean;
@@ -69,6 +72,25 @@ function revertText(name: string): string {
   return map[name] ?? t("The contract rejected the transaction ({0}).", name);
 }
 
+const atomicCache = new WeakMap<object, boolean>();
+/** True when the wallet says it can run a batch of calls atomically on GIWA Sepolia (EIP-5792). */
+async function supportsAtomic(wallet: ReturnType<ReturnType<typeof useWallet>["walletClient"]>, account: `0x${string}`): Promise<boolean> {
+  const key = wallet.transport as object;
+  if (atomicCache.has(key)) return atomicCache.get(key)!;
+  let ok = false;
+  try {
+    const caps = (await Promise.race([
+      wallet.getCapabilities({ account, chainId: CHAIN_ID }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 2500)),
+    ])) as Record<string, unknown>;
+    const atomic = caps.atomic as { status?: string } | undefined;
+    const legacy = caps.atomicBatch as { supported?: boolean } | undefined;
+    ok = atomic?.status === "supported" || atomic?.status === "ready" || legacy?.supported === true;
+  } catch { ok = false; }
+  atomicCache.set(key, ok);
+  return ok;
+}
+
 export function TxProvider({ children }: { children: ReactNode }) {
   const { walletClient, account, wrongChain, switchChain } = useWallet();
   const [run, setRun] = useState<RunState | null>(null);
@@ -93,11 +115,50 @@ export function TxProvider({ children }: { children: ReactNode }) {
     push();
     const receipts: TransactionReceipt[] = [];
     const wallet = walletClient();
-    for (let i = 0; i < steps.length; i++) {
-      state.current = i;
-      state.steps[i]!.state = "wallet";
+    let i = 0;
+    // Bundle the leading steps whose transactions are known up front into one confirmation,
+    // when the wallet can run them atomically on GIWA. Otherwise send them one by one.
+    let lead = 0;
+    while (lead < steps.length && steps[lead]!.call && !steps[lead]!.after) lead++;
+    if (lead >= 2 && (await supportsAtomic(wallet, account))) {
+      state.bundled = lead;
+      for (let j = 0; j < lead; j++) state.steps[j]!.state = "wallet";
       push();
       try {
+        const calls = [];
+        for (let j = 0; j < lead; j++) calls.push(await steps[j]!.call!(account));
+        const { id } = await wallet.sendCalls({ account, chain: wallet.chain, calls, forceAtomic: true });
+        for (let j = 0; j < lead; j++) state.steps[j]!.state = "pending";
+        push();
+        const res = await wallet.waitForCallsStatus({ id, timeout: 180_000, pollingInterval: 1_000 });
+        if (res.status !== "success") throw new TradeError(t("The transaction was mined but reverted. Nothing changed."));
+        const hashes = [...new Set((res.receipts ?? []).map((r) => r.transactionHash))];
+        for (const h of hashes) receipts.push(await publicClient.getTransactionReceipt({ hash: h }));
+        const last = hashes[hashes.length - 1];
+        for (let j = 0; j < lead; j++) { state.steps[j]!.state = "done"; state.steps[j]!.hash = hashes.length === lead ? hashes[j] : last; }
+        push();
+        i = lead;
+      } catch (e) {
+        for (let j = 0; j < lead; j++) state.steps[j]!.state = "failed";
+        for (let j = lead; j < steps.length; j++) state.steps[j]!.state = "skipped";
+        state.error = await explainErrorDeep(e);
+        state.finished = true;
+        push();
+        return false;
+      }
+    }
+    for (; i < steps.length; i++) {
+      state.current = i;
+      try {
+        if (steps[i]!.prepare) {
+          state.steps[i]!.state = "preparing";
+          state.steps[i]!.prepareLabel = steps[i]!.prepareLabel;
+          state.steps[i]!.since = Date.now();
+          push();
+          await steps[i]!.prepare!();
+        }
+        state.steps[i]!.state = "wallet";
+        push();
         const hash = await steps[i]!.send(wallet, account);
         state.steps[i]!.hash = hash;
         state.steps[i]!.state = "pending";

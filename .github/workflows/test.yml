@@ -1,0 +1,46 @@
+name: End to end test
+
+# Runs the whole flow (launch with first buy, buy, sell, graduate, pool buy, claim) on a
+# local fork of GIWA Sepolia, in a real browser with a test wallet.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["public/data/**", "**.md"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            e2e/package-lock.json
+      - run: npm ci
+      - run: npx tsx scripts/check-constants.ts && npx tsx scripts/check-i18n.ts && npx tsc -b
+      - name: Install test tools
+        working-directory: e2e
+        run: npm ci && npx playwright install --with-deps chromium
+      - name: Run the flow with bundled confirmations
+        working-directory: e2e
+        run: node run.mjs
+      - name: Run the flow one confirmation per step
+        working-directory: e2e
+        run: node run.mjs
+        env:
+          E2E_BATCH: "0"

@@ -8,11 +8,11 @@ import { publicClient, FAUCETS } from "../lib/chain";
 import { PLATFORM_PARTNER, PROTOCOL_FEE_SHARE_BPS } from "../lib/constants";
 import { buildLaunchTx, deriveEconomics, loadTemplate, parseLaunchReceipt, type Economics } from "../lib/create";
 import { buildMetadataURI } from "../lib/metadata";
-import { compact, eth } from "../lib/format";
+import { compact, eth, fmtPct, num } from "../lib/format";
 import { href, navigate } from "../lib/router";
 import { ExtLink, Spinner, Tiles, TokenAvatar } from "../ui";
-import { wrapStep, type Step } from "../lib/steps";
-import { erc20Abi, formatUnits } from "viem";
+import { approveCallStep, wrapStep, type Step } from "../lib/steps";
+import { formatUnits } from "viem";
 import { WETH } from "../lib/constants";
 import { expectedFirstBuy, FIRST_BUY_EXECUTOR, planFirstBuy, sendPlanned, wethState } from "../lib/firstbuy";
 import { parseAmount, trimDecimal } from "../lib/format";
@@ -106,21 +106,20 @@ export default function Create() {
     if (buyRaw && buyRaw > 0n) {
       const exp = expectedFirstBuy(e2, buyRaw);
       const minOut = (exp.base * 97n) / 100n;
+      let planned: Awaited<ReturnType<typeof planFirstBuy>> | null = null;
       let w: Awaited<ReturnType<typeof wethState>>;
       try { w = await wethState(account); } catch (e) { setSimErr(explainError(e)); setChecking(false); return; }
       setChecking(false);
       if (w.bal < buyRaw) steps.push(wrapStep(buyRaw - w.bal));
       if (w.allowance < buyRaw) {
-        steps.push({
-          kind: "approve",
-          label: t("Let Ammora's launch contract use {0} WETH", trimDecimal(formatUnits(buyRaw, 18), 6)),
-          send: (wc, acc) => wc.writeContract({ account: acc, chain: wc.chain, address: WETH, abi: erc20Abi, functionName: "approve", args: [FIRST_BUY_EXECUTOR, buyRaw] }),
-        });
+        steps.push(approveCallStep(WETH, FIRST_BUY_EXECUTOR, buyRaw, t("Let Ammora's launch contract use {0} WETH", trimDecimal(formatUnits(buyRaw, 18), 6))));
       }
       steps.push({
         kind: "create",
         label: t("Create {0} and buy the first {1} tokens", f.symbol, compact(Number(exp.base) / 10 ** e2.decimals)),
-        send: async (wc, acc) => sendPlanned(wc as never, acc, await planFirstBuy(acc, e2, { name: f.name.trim(), symbol: f.symbol, metadataURI }, buyRaw, minOut)),
+        prepareLabel: t("Waiting for the network to confirm your approval"),
+        prepare: async () => { planned = await planFirstBuy(account, e2, { name: f.name.trim(), symbol: f.symbol, metadataURI }, buyRaw, minOut); },
+        send: async (wc, acc) => sendPlanned(wc as never, acc, planned ?? await planFirstBuy(acc, e2, { name: f.name.trim(), symbol: f.symbol, metadataURI }, buyRaw, minOut)),
       });
     } else {
       const tx = buildLaunchTx(e2, f.name.trim(), f.symbol, metadataURI);
@@ -246,7 +245,7 @@ export default function Create() {
               </div>
             </div>
             {buyErr ? <span className="field-err">{buyErr}</span> : firstBuy && econ ? (
-              <p className="fb-out">{t("You get about {0} {1}, {2}% of the supply.", compact(Number(firstBuy.base) / 10 ** econ.decimals), f.symbol || t("tokens"), firstBuy.sharePct.toFixed(2))} {t("The {0}% curve fee applies. Your wallet asks for up to three signatures: wrap ETH, allow the launch contract to use it, then launch.", (econ.tradingFeeBps / 100).toFixed(2))}</p>
+              <p className="fb-out">{t("You get about {0} {1}, {2}% of the supply.", compact(Number(firstBuy.base) / 10 ** econ.decimals), f.symbol || t("tokens"), num(firstBuy.sharePct, 2))} {t("The {0}% curve fee applies. Your wallet asks for up to three signatures: wrap ETH, allow the launch contract to use it, then launch.", num(econ.tradingFeeBps / 100, 2))}</p>
             ) : <p className="fine">{t("Leave this empty to launch without buying.")}</p>}
           </fieldset>
 
@@ -289,9 +288,9 @@ export default function Create() {
                 <div><dt>{t("Sold on the curve")}</dt><dd>{compact(Number(econ.saleSupply) / 10 ** econ.decimals)} ({pct(econ.saleSupply, econ.totalSupply)})</dd></div>
                 <div><dt>{t("Seeded into the pool")}</dt><dd>{compact(Number(econ.poolSupply) / 10 ** econ.decimals)} ({pct(econ.poolSupply, econ.totalSupply)})</dd></div>
                 <div><dt>{t("Team allocation")}</dt><dd>{t("None")}</dd></div>
-                <div><dt>{t("Trading fee on the curve")}</dt><dd>{(econ.tradingFeeBps / 100).toFixed(2)}%</dd></div>
-                <div><dt>{t("Your share of that fee")}</dt><dd>{creatorPct.toFixed(0)}%{PLATFORM_PARTNER ? "" : t(" (creator and partner shares)")}</dd></div>
-                <div><dt>{t("Pool fee after graduation")}</dt><dd>{(econ.postGraduationFeeBps / 100).toFixed(2)}%</dd></div>
+                <div><dt>{t("Trading fee on the curve")}</dt><dd>{fmtPct(econ.tradingFeeBps / 100, 2)}</dd></div>
+                <div><dt>{t("Your share of that fee")}</dt><dd>{fmtPct(creatorPct, 0)}{PLATFORM_PARTNER ? "" : t(" (creator and partner shares)")}</dd></div>
+                <div><dt>{t("Pool fee after graduation")}</dt><dd>{fmtPct(econ.postGraduationFeeBps / 100, 2)}</dd></div>
                 <div><dt>{t("Creation fee")}</dt><dd>{t("None, gas only")}</dd></div>
               </dl>
             ) : <div className="center"><Spinner /></div>}
@@ -313,7 +312,7 @@ function safeEcon(t: Awaited<ReturnType<typeof loadTemplate>>, account: Address 
 }
 
 function pct(a: bigint, b: bigint) {
-  return `${((Number(a) / Number(b)) * 100).toFixed(0)}%`;
+  return `${fmtPct((Number(a) / Number(b)) * 100, 0)}`;
 }
 
 /** Resize to a 128px square WebP (falls back to PNG) so the image fits in the on-chain metadata. */

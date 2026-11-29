@@ -13,7 +13,9 @@ export const giwaSepolia = defineChain({
 
 export const publicClient = createPublicClient({
   chain: giwaSepolia,
-  transport: fallback([http(RPC_URL, { retryCount: 2, timeout: 20_000 })]),
+  // A local test fork answers cold reads slowly (it fetches state from GIWA); retrying there only
+  // queues more work, so test builds wait longer and do not retry.
+  transport: fallback([http(RPC_URL, import.meta.env?.VITE_ONDOL_LITE === "1" ? { retryCount: 0, timeout: 240_000 } : { retryCount: 2, timeout: 20_000 })]),
   pollingInterval: 2_000,
 }) as PublicClient;
 

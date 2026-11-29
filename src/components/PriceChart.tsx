@@ -1,10 +1,21 @@
-import { t } from "../lib/i18n";
+import { LOCALE, t } from "../lib/i18n";
 import { useMemo, useRef, useState } from "react";
 import { formatEther } from "viem";
 import type { Market } from "../lib/data";
 import type { SwapRow } from "../lib/indexer";
 import { blockToTime, compact, pctChange, priceFromSqrt } from "../lib/format";
 import { usePref } from "../lib/prefs";
+import { useWallet } from "../lib/wallet";
+
+const INTERVALS: Array<{ id: string; label: string; secs: number }> = [
+  { id: "auto", label: t("Auto"), secs: 0 },
+  { id: "1m", label: "1m", secs: 60 },
+  { id: "5m", label: "5m", secs: 300 },
+  { id: "15m", label: "15m", secs: 900 },
+  { id: "1h", label: "1h", secs: 3600 },
+  { id: "4h", label: "4h", secs: 14_400 },
+];
+const MAX_CANDLES = 600;
 
 type Range = "1h" | "24h" | "7d" | "all";
 const RANGES: Array<{ id: Range; label: string; secs: number; bucket: number }> = [
@@ -25,16 +36,22 @@ export default function PriceChart({ m, rows, head, headTime }: { m: Market; row
   const [range, setRange] = useState<Range>("all");
   const [mode, setMode] = usePref<"candles" | "line">("ondol.chart", "candles");
   const [hover, setHover] = useState<number | null>(null);
+  const [interval, setIntervalPref] = usePref<string>("ondol.interval", "auto");
+  const { account } = useWallet();
+  const me = account?.toLowerCase();
   const svg = useRef<SVGSVGElement>(null);
 
-  const { candles, points } = useMemo(() => {
+  const { candles, points, gradT, mine, bucket } = useMemo(() => {
     const now = headTime || Date.now() / 1000;
     const pts = rows.map((r) => ({ t: blockToTime(r[0], head, headTime), p: priceFromSqrt(r[5], m.decimals), v: Number(formatEther(BigInt(r[3]))) }));
     const spec = RANGES.find((x) => x.id === range)!;
     const from = Number.isFinite(spec.secs) ? now - spec.secs : (pts[0]?.t ?? m.createdAt) - 1;
     const first = pts[0]?.t ?? m.createdAt;
     const span = Math.max(60, now - Math.max(from, Math.min(first, now - 60)));
-    const bucket = spec.bucket || Math.max(60, Math.ceil(span / 70 / 60) * 60);
+    const chosen = INTERVALS.find((x) => x.id === interval)?.secs ?? 0;
+    // A chosen interval is used unless it would draw too many candles for this range.
+    const auto = spec.bucket || Math.max(60, Math.ceil(span / 70 / 60) * 60);
+    const bucket = chosen ? Math.max(chosen, Math.ceil(span / MAX_CANDLES / 60) * 60) : auto;
     const start = Math.floor(Math.max(from, first - bucket) / bucket) * bucket;
     const cs: Candle[] = [];
     let prev = pts.filter((x) => x.t < start).at(-1)?.p ?? pts[0]?.p ?? m.price;
@@ -54,8 +71,12 @@ export default function PriceChart({ m, rows, head, headTime }: { m: Market; row
     const trimmed = range === "all" && firstTrade > 0 ? cs.slice(Math.max(0, firstTrade - 1)) : cs;
     const line = [...pts.filter((x) => x.t >= from).map((x) => ({ t: x.t, p: x.p })), { t: now, p: m.price }];
     if (line.length === 1) line.unshift({ t: Math.max(from, m.createdAt), p: m.price });
-    return { candles: trimmed, points: line };
-  }, [rows, m, head, headTime, range]);
+    // Graduation: the moment the first pool trade appears.
+    const firstPool = rows.findIndex((r) => r[7] === 1);
+    const gradT = firstPool > 0 ? pts[firstPool - 1]!.t : firstPool === 0 ? pts[0]!.t : null;
+    const mine = me ? rows.map((r, i) => ({ r, x: pts[i]! })).filter(({ r, x }) => r[2].toLowerCase() === me && x.t >= from).map(({ r, x }) => ({ t: x.t, p: x.p, buy: r[1] === 0 })) : [];
+    return { candles: trimmed, points: line, gradT, mine, bucket };
+  }, [rows, m, head, headTime, range, interval, me]);
 
   const geo = useMemo(() => {
     const vals = mode === "candles" ? candles.flatMap((c) => [c.h, c.l]) : points.map((p) => p.p);
@@ -104,6 +125,14 @@ export default function PriceChart({ m, rows, head, headTime }: { m: Market; row
             <button type="button" className={mode === "candles" ? "chip on" : "chip"} onClick={() => { setMode("candles"); setHover(null); }}>{t("Candles")}</button>
             <button type="button" className={mode === "line" ? "chip on" : "chip"} onClick={() => { setMode("line"); setHover(null); }}>{t("Line")}</button>
           </div>
+          {mode === "candles" && (
+            <label className="chip-select">
+              <span className="sr-only">{t("Candle size")}</span>
+              <select value={interval} onChange={(e) => { setIntervalPref(e.target.value); setHover(null); }} aria-label={t("Candle size")} title={t("Candle size")}>
+                {INTERVALS.map((iv) => <option key={iv.id} value={iv.id}>{iv.id === "auto" ? `${iv.label} (${bucketLabel(bucket)})` : iv.label}</option>)}
+              </select>
+            </label>
+          )}
           <div className="chips" role="group" aria-label={t("Chart range")}>
             {RANGES.map((r) => <button key={r.id} type="button" className={range === r.id ? "chip on" : "chip"} onClick={() => { setRange(r.id); setHover(null); }}>{r.label}</button>)}
           </div>
@@ -142,6 +171,18 @@ export default function PriceChart({ m, rows, head, headTime }: { m: Market; row
               </>
             );
           })()}
+          {gradT != null && gradT >= geo.t0 && gradT <= geo.t1 && (
+            <g className="grad-mark">
+              <line x1={geo.x(gradT)} x2={geo.x(gradT)} y1={PAD.t} y2={geo.plotB} />
+              <text x={geo.x(gradT) + 5} y={PAD.t + 11}>{t("Graduated")}</text>
+            </g>
+          )}
+          {mine.filter((x) => x.t >= geo.t0 && x.t <= geo.t1 + 1).map((x, i) => {
+            const cx = geo.x(x.t), cy = geo.y(x.p);
+            return x.buy
+              ? <path key={`m${i}`} className="my-buy" d={`M${cx},${cy + 6} l5,8 h-10 z`}><title>{t("Your buy")}</title></path>
+              : <path key={`m${i}`} className="my-sell" d={`M${cx},${cy - 6} l5,-8 h-10 z`}><title>{t("Your sell")}</title></path>;
+          })}
           {(hc || hp) && (
             <g>
               <line x1={geo.x((hc?.t ?? hp?.t)!)} x2={geo.x((hc?.t ?? hp?.t)!)} y1={PAD.t} y2={H - PAD.b} className="cross" />
@@ -158,6 +199,10 @@ export default function PriceChart({ m, rows, head, headTime }: { m: Market; row
   );
 }
 
+function bucketLabel(secs: number) {
+  return secs >= 3600 ? `${Math.round(secs / 3600)}h` : `${Math.round(secs / 60)}m`;
+}
+
 function fmtT(t: number) {
-  return new Date(t * 1000).toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return new Date(t * 1000).toLocaleString(LOCALE, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 }

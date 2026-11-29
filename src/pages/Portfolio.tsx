@@ -1,9 +1,9 @@
 import { t } from "../lib/i18n";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { erc20Abi, formatUnits } from "viem";
 import { feeVault, claimableFees } from "../lib/fees";
 import { useWallet } from "../lib/wallet";
-import { useData, type Market } from "../lib/data";
+import { useData } from "../lib/data";
 import { useTx } from "../lib/tx";
 import { publicClient } from "../lib/chain";
 import { MULTICALL3, WETH } from "../lib/constants";
@@ -11,40 +11,46 @@ import { compact, eth } from "../lib/format";
 import { unwrapStep, type Step } from "../lib/steps";
 import { href } from "../lib/router";
 import { Empty, Spinner, Tiles, TokenAvatar } from "../ui";
-import { TokenCard } from "./Explore";
+import CreatorPanel from "../components/CreatorPanel";
 
 
 export default function Portfolio() {
   const { account, openPicker } = useWallet();
-  const { markets, ready, head, swaps } = useData();
+  const { markets, ready, head, swaps, holders } = useData();
   const { start } = useTx();
   const [bals, setBals] = useState<Map<string, bigint> | null>(null);
   const [weth, setWeth] = useState<bigint | null>(null);
   const [fees, setFees] = useState<bigint | null>(null);
   const [tick, setTick] = useState(0);
 
+  // Reload balances every ~20 blocks (not on every block: a slow RPC would never finish).
+  // A response is kept unless the wallet changed meanwhile.
+  const slot = Math.floor(head / 20);
+  const acctRef = useRef(account);
+  acctRef.current = account;
   useEffect(() => {
     if (!account || !ready) return;
-    let live = true;
-    (async () => {
-      const list = markets;
-      const res = await publicClient.multicall({
-        multicallAddress: MULTICALL3,
-        allowFailure: true,
-        contracts: list.map((m) => ({ address: m.token, abi: erc20Abi, functionName: "balanceOf", args: [account] }) as const),
-      });
+    const mine = () => acctRef.current === account;
+    // Only tokens this wallet is known to touch: indexed balances, its own trades and launches.
+    // Reading every token's balance does not scale and stalls slow RPCs.
+    const me = account.toLowerCase();
+    const list = markets.filter((m) => holders[m.token.toLowerCase()]?.[me] || m.creator.toLowerCase() === me || (swaps[m.key] ?? []).some((r) => r[2].toLowerCase() === me));
+    const reads = Promise.all([
+      publicClient.readContract({ address: WETH, abi: erc20Abi, functionName: "balanceOf", args: [account] }),
+      claimableFees(account),
+    ]).then(([w, owed]) => { if (mine()) { setWeth(w); setFees(owed); } }).catch(() => {});
+    if (!list.length) { setBals(new Map()); return; }
+    void reads.then(() => publicClient.multicall({
+      multicallAddress: MULTICALL3,
+      allowFailure: true,
+      contracts: list.map((m) => ({ address: m.token, abi: erc20Abi, functionName: "balanceOf", args: [account] }) as const),
+    })).then((res) => {
       const map = new Map<string, bigint>();
       res.forEach((r, i) => { if (r.status === "success" && (r.result as bigint) > 0n) map.set(list[i]!.key, r.result as bigint); });
-      const [w, owed] = await Promise.all([
-        publicClient.readContract({ address: WETH, abi: erc20Abi, functionName: "balanceOf", args: [account] }),
-        claimableFees(account),
-      ]);
-      if (!live) return;
-      setBals(map); setWeth(w); setFees(owed);
-    })().catch(() => { if (live) setBals(new Map()); });
-    return () => { live = false; };
+      if (mine()) setBals(map);
+    }).catch(() => { if (mine()) setBals((b) => b ?? new Map()); });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [account, ready, markets.length, head, tick]);
+  }, [account, ready, markets.length, slot, tick]);
 
   // Average cost per token from this wallet's own curve and pool trades.
   const pnl = useMemo(() => {
@@ -175,7 +181,7 @@ export default function Portfolio() {
         {mine.length === 0 ? (
           <Empty title={t("You have not launched a token yet")} action={<a className="btn btn-primary" href={href.create}>{t("Create a token")}</a>} />
         ) : (
-          <div className="grid">{mine.map((m: Market) => <TokenCard key={m.key} m={m} />)}</div>
+          <CreatorPanel mine={mine} />
         )}
       </section>
     </div>

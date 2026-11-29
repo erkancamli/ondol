@@ -23,6 +23,9 @@ function detect(): Lang {
 }
 
 export const lang: Lang = detect();
+/** Number and date formatting follows the language. */
+export const LOCALE = lang === "tr" ? "tr-TR" : lang === "ko" ? "ko-KR" : "en-US";
+export const DECIMAL = (1.5).toLocaleString(LOCALE).charAt(1);
 let dict: Record<string, string> = {};
 
 export async function loadLang() {
@@ -40,5 +43,7 @@ export function setLang(l: Lang) {
 export function t(s: string, ...args: Array<string | number | bigint | null | undefined>): string {
   let out = dict[s] ?? s;
   if (args.length) out = out.replace(/\{(\d+)\}/g, (_, i) => String(args[Number(i)] ?? ""));
+  // English plurals: "1 tokens" reads wrong; the other languages do not inflect for number.
+  if (lang === "en") out = out.replace(/(^|[^\d.,])1 (token|trade|trader|wallet|holder|creator|link)s\b/g, "$11 $2");
   return out;
 }

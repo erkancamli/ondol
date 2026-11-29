@@ -1,8 +1,9 @@
-import { t } from "./lib/i18n";
+import { LOCALE, t } from "./lib/i18n";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { DataProvider, useData } from "./lib/data";
 import { WalletProvider, useWallet } from "./lib/wallet";
 import { useInstall } from "./lib/install";
+import { AlertWatcher } from "./lib/alerts";
 import { lang, LANGS, setLang, type Lang } from "./lib/i18n";
 import { TxProvider, useTx } from "./lib/tx";
 import { href, useRoute, type Route } from "./lib/router";
@@ -75,6 +76,7 @@ function Shell() {
       <WalletPicker />
       <RunModal />
       <Toasts />
+      <AlertWatcher />
     </>
   );
 }
@@ -131,7 +133,7 @@ function Sidebar({ route }: { route: Route }) {
           <button type="button" className={theme === "dark" ? "on" : ""} onClick={() => setTheme("dark")}><Icon.moon /> {t("Dark")}</button>
           <button type="button" className={theme === "light" ? "on" : ""} onClick={() => setTheme("light")}><Icon.sun /> {t("Light")}</button>
         </div>
-        <span className="net"><i aria-hidden="true" />{syncing ? t("Catching up") : head ? t("GIWA Sepolia, block {0}", head.toLocaleString("en-US")) : t("Connecting to GIWA")}</span>
+        <span className="net"><i aria-hidden="true" />{syncing ? t("Catching up") : head ? t("GIWA Sepolia, block {0}", head.toLocaleString(LOCALE)) : t("Connecting to GIWA")}</span>
         <div className="side-links">
           <a href="https://ammora.org" target="_blank" rel="noopener noreferrer">{t("Ammora")}</a>
           <a href="https://github.com/erkancamli/ondol" target="_blank" rel="noopener noreferrer">{t("GitHub")}</a>
@@ -267,6 +269,13 @@ function WalletPicker() {
   );
 }
 
+function Elapsed({ since, label }: { since: number; label: string }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const id = setInterval(() => tick((x) => x + 1), 1000); return () => clearInterval(id); }, []);
+  const secs = Math.floor((Date.now() - since) / 1000);
+  return <>{t("{0}, {1}s so far. This usually takes 10 to 60 seconds.", label, secs)}</>;
+}
+
 function RunModal() {
   const { run, close } = useTx();
   if (!run) return null;
@@ -278,11 +287,12 @@ function RunModal() {
         {run.steps.map((s, i) => (
           <li key={i} className={`step step-${s.state}`}>
             <span className="step-mark" aria-hidden="true">
-              {s.state === "done" ? <Check /> : s.state === "failed" ? <X /> : s.state === "wallet" || s.state === "pending" ? <Spinner small /> : i + 1}
+              {s.state === "done" ? <Check /> : s.state === "failed" ? <X /> : s.state === "wallet" || s.state === "pending" || s.state === "preparing" ? <Spinner small /> : i + 1}
             </span>
             <span className="step-body">
               <span className="step-label">{s.label}</span>
               <span className="step-state">
+                {s.state === "preparing" && <Elapsed since={s.since ?? Date.now()} label={s.prepareLabel ?? t("Getting ready")} />}
                 {s.state === "wallet" && t("Confirm in your wallet")}
                 {s.state === "pending" && t("Waiting for the network")}
                 {s.state === "done" && t("Done")}
@@ -302,6 +312,7 @@ function RunModal() {
           <button type="button" className="btn btn-primary" onClick={close}>{ok ? t("Done") : t("Close")}</button>
         </div>
       )}
+      {run.bundled ? <p className="fine bundle-note">{t("Your wallet confirms the first {0} steps together, in one signature.", run.bundled)}</p> : null}
       {busy && <p className="fine">{t("Keep this tab open until every step is done.")}</p>}
     </Modal>
   );

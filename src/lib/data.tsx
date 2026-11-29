@@ -94,6 +94,10 @@ export function countHolders(l: Launch, bal: Record<string, string> | undefined)
   return n;
 }
 
+/** The token page the user has open; its transfers are always followed live. */
+let focusToken: string | null = null;
+export function setFocusToken(t: string | null) { focusToken = t; }
+
 const refOf = (l: Launch): MarketRef => ({ curve: l.curve, token: l.token, pool: l.canonicalPool });
 
 export function DataProvider({ children }: { children: ReactNode }) {
@@ -139,13 +143,24 @@ export function DataProvider({ children }: { children: ReactNode }) {
         if (to - from > 20_000) setSyncing(true);
         const fresh = await scanLaunchLogs(publicClient, BigInt(from), BigInt(to), 6);
         const freshRefs: MarketRef[] = fresh.map((f) => ({ curve: f.curve, token: f.token, pool: zeroAddress }));
-        const part = await scanMarketLogs(publicClient, [...launchesRef.current.map(refOf), ...freshRefs], BigInt(from), BigInt(to), 6);
-        mergeSwaps(part.swaps);
+        const all = [...launchesRef.current.map(refOf), ...freshRefs];
+        // 1. Trades: one request with no address filter, so the cost does not grow with the token count.
+        const swapsPart = await scanMarketLogs(publicClient, all, BigInt(from), BigInt(to), 6, undefined, true, "swaps");
+        const touched = new Set(Object.keys(swapsPart.swaps));
+        // 2. Transfers (holders) and buyer names for first buys: only markets that moved, new ones and the open token.
+        const focus = focusToken?.toLowerCase();
+        const detail = all.filter((r) => touched.has(r.curve.toLowerCase()) || freshRefs.includes(r) || r.token.toLowerCase() === focus);
+        const part = detail.length ? await scanMarketLogs(publicClient, detail, BigInt(from), BigInt(to), 6) : { swaps: {}, transfers: [] as never[] };
+        // Detailed rows win: they carry the real buyer for first buys made through the executor.
+        mergeSwaps(mergeSwapRows(part.swaps, swapsPart.swaps));
         if (part.transfers.length) setHolders((h) => applyTransfers(h, part.transfers));
-        const touched = new Set(Object.keys(part.swaps));
+        for (const k of Object.keys(part.swaps)) touched.add(k);
         const stale = launchesRef.current.filter((l) => touched.has(l.curve.toLowerCase()));
-        const full = !LITE && (forceFull || Date.now() - lastFull.current > FULL_STATE_MS);
-        const targets = full ? launchesRef.current.filter((l) => l.status !== 3 || touched.has(l.curve.toLowerCase())) : stale;
+        // Curve state only changes through trades and graduation, so a full refresh only needs the
+        // markets that are waiting to graduate (or everything once, at start).
+        const full = forceFull || Date.now() - lastFull.current > FULL_STATE_MS;
+        const waiting = launchesRef.current.filter((l) => l.status === 2);
+        const targets = LITE ? stale : full ? (forceFull ? launchesRef.current.filter((l) => l.status !== 3) : [...waiting, ...stale]) : stale;
         if (full) lastFull.current = Date.now();
         const updated = await readLaunchStates(publicClient, [...targets, ...fresh]);
         // A market that graduated in this window: pick up its pool trades since its last curve trade.

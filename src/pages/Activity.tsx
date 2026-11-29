@@ -1,4 +1,4 @@
-import { t } from "../lib/i18n";
+import { LOCALE, t } from "../lib/i18n";
 import { useMemo, useRef, useState } from "react";
 import { useData } from "../lib/data";
 import { useWallet } from "../lib/wallet";
@@ -36,7 +36,7 @@ export default function Activity() {
           <h1>{t("Live trades")}</h1>
           <p>{t("Every buy, sell and launch on Ammora's GIWA launch factory, newest first. New rows appear as the chain moves.")}</p>
         </div>
-        <div className="chips-stats"><span className="chip-stat"><span className="live-dot" aria-hidden="true" />{t("Block ")}<b>{head ? head.toLocaleString("en-US") : "…"}</b></span></div>
+        <div className="chips-stats"><span className="chip-stat"><span className="live-dot" aria-hidden="true" />{t("Block ")}<b>{head ? head.toLocaleString(LOCALE) : "…"}</b></span></div>
       </div>
       <div className="toolbar">
         <div className="tabs" role="tablist">

@@ -1,18 +1,20 @@
-import { t } from "../lib/i18n";
+import { LOCALE, t } from "../lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { erc20Abi, formatEther, formatUnits, type Address } from "viem";
-import { useData, type Market } from "../lib/data";
+import { setFocusToken, useData, type Market } from "../lib/data";
 import { useWallet } from "../lib/wallet";
 import { useTx, explainError } from "../lib/tx";
 import { publicClient, FAUCETS } from "../lib/chain";
 import { WETH } from "../lib/constants";
-import { ago, blockToTime, compact, eth, pctChange, parseAmount, priceFromSqrt, trimDecimal, units } from "../lib/format";
+import { ago, blockToTime, compact, eth, pctChange, parseAmount, priceFromSqrt, trimDecimal, units, fmtPct } from "../lib/format";
 import { migrateStep, planCurveTrade, planPoolTrade, type Plan } from "../lib/trade";
 import { href } from "../lib/router";
 import { Addr, Empty, ExtLink, Gear, Icon, Spinner, Stat, StarButton, Tiles, TokenAvatar, Who } from "../ui";
 import { useWatchlist } from "../lib/prefs";
 import PriceChart from "../components/PriceChart";
 import ShareCard from "../components/ShareCard";
+import { notifyState, useAlerts } from "../lib/alerts";
+import { trustChecks, trustSummary, type Level } from "../lib/trust";
 
 export default function TokenPage({ id }: { id: string }) {
   const { ready, byToken, swaps, head, headTime } = useData();
@@ -35,6 +37,7 @@ function TokenView({ m, rows, head, headTime }: { m: Market; rows: ReturnType<ty
   const graduated = m.status >= 2;
   const { has, toggle } = useWatchlist();
   const [sharing, setSharing] = useState(false);
+  useEffect(() => { setFocusToken(m.token); return () => setFocusToken(null); }, [m.token]);
 
   return (
     <div className="page token-page">
@@ -91,6 +94,8 @@ function TokenView({ m, rows, head, headTime }: { m: Market; rows: ReturnType<ty
 
         <aside className="tp-side">
           <TradePanel m={m} />
+          <TrustCard m={m} rows={rows} />
+          <AlertBox m={m} />
           <Graduation m={m} graduated={graduated} />
           <Position m={m} />
         </aside>
@@ -274,7 +279,7 @@ function TradePanel({ m }: { m: Market }) {
       {q && (
         <dl className="details">
           <div><dt>{t("Minimum after slippage")}</dt><dd>{units(q.minimumOut, side === "buy" ? m.decimals : 18)} {symOut}</dd></div>
-          <div><dt>{t("Price impact")}</dt><dd className={q.priceImpactBps != null && q.priceImpactBps > 500 ? "down" : ""}>{q.priceImpactBps == null ? "–" : `${(q.priceImpactBps / 100).toFixed(2)}%`}</dd></div>
+          <div><dt>{t("Price impact")}</dt><dd className={q.priceImpactBps != null && q.priceImpactBps > 500 ? "down" : ""}>{q.priceImpactBps == null ? "–" : `${fmtPct(q.priceImpactBps / 100, 2)}`}</dd></div>
           <div><dt>{t("Fee")}</dt><dd>{units(q.fee, q.feeInQuote ? 18 : m.decimals, 6)} {q.feeInQuote ? "ETH" : m.symbol}</dd></div>
           <div><dt>{t("Route")}</dt><dd>{venue === "pool" ? t("Ammora pool") : t("Ammora bonding curve")}</dd></div>
         </dl>
@@ -338,7 +343,7 @@ function Position({ m }: { m: Market }) {
       <dl className="details">
         <div><dt>{t("Holding")}</dt><dd>{compact(tokens)} {m.symbol}</dd></div>
         <div><dt>{t("Worth about")}</dt><dd>{eth(tokens * m.price, 5)}</dd></div>
-        <div><dt>{t("Share of supply")}</dt><dd>{(share * 100).toFixed(share < 0.001 ? 4 : 2)}%</dd></div>
+        <div><dt>{t("Share of supply")}</dt><dd>{fmtPct(share * 100, share < 0.001 ? 4 : 2)}</dd></div>
       </dl>
     </section>
   );
@@ -361,7 +366,7 @@ function Trades({ m, rows, head, headTime }: { m: Market; rows: ReturnType<typeo
       {account && <div className="tabs-row" style={{ marginTop: 8 }}><span /><label className="toggle-line"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> {t("Only my trades")}</label></div>}
       {list.length === 0 ? <Empty title={t("You have not traded this token yet")} /> : null}
       <div className="table-wrap">
-        <table className="table">
+        <table className="table stack">
           <thead><tr><th>{t("Type")}</th><th>{t("ETH")}</th><th>{m.symbol}</th><th>{t("Price")}</th><th>{t("Where")}</th><th>{t("Trader")}</th><th>{t("When")}</th></tr></thead>
           <tbody>
             {list.slice(0, limit).map((r, i) => (
@@ -402,7 +407,7 @@ function TopTraders({ m, rows }: { m: Market; rows: ReturnType<typeof useData>["
   if (!list.length) return <Empty title={t("No traders yet")}>{t("The first buyer shows up here.")}</Empty>;
   return (
     <div className="table-wrap">
-      <table className="table">
+      <table className="table stack">
         <thead><tr><th>{t("Wallet")}</th><th>{t("Bought")}</th><th>{t("Sold")}</th><th>{t("Net {0} traded", m.symbol)}</th><th>{t("Trades")}</th><th>{t("Share of volume")}</th></tr></thead>
         <tbody>
           {list.map((x) => (
@@ -419,6 +424,70 @@ function TopTraders({ m, rows }: { m: Market; rows: ReturnType<typeof useData>["
       </table>
       <p className="fine">{t("Counted from curve and pool trades. Tokens sent between wallets are not trades, so they show in Holders instead.")}</p>
     </div>
+  );
+}
+
+const LEVEL_ICON: Record<Level, string> = { good: "✓", warn: "!", bad: "!", info: "i" };
+
+function AlertBox({ m }: { m: Market }) {
+  const { alerts, add, remove } = useAlerts();
+  const [dir, setDir] = useState<"above" | "below">("above");
+  const [price, setPrice] = useState("");
+  const mine = alerts.filter((a) => a.token === m.token.toLowerCase());
+  const p = Number(price.replace(",", "."));
+  const valid = Number.isFinite(p) && p > 0;
+  const perm = notifyState();
+  return (
+    <section className="panel alert-box">
+      <h2>{t("Alerts")}</h2>
+      <form className="alert-form" onSubmit={(e) => { e.preventDefault(); if (valid) { void add({ token: m.token, symbol: m.symbol, kind: dir, price: p }); setPrice(""); } }}>
+        <select value={dir} onChange={(e) => setDir(e.target.value as "above" | "below")} aria-label={t("Alert direction")}>
+          <option value="above">{t("Price goes above")}</option>
+          <option value="below">{t("Price goes below")}</option>
+        </select>
+        <input inputMode="decimal" placeholder={new Intl.NumberFormat(LOCALE, { maximumSignificantDigits: 3 }).format(m.price)} value={price} onChange={(e) => setPrice(e.target.value)} aria-label={t("Alert price in ETH")} />
+        <button type="submit" className="btn btn-ghost btn-sm" disabled={!valid}>{t("Add")}</button>
+      </form>
+      {m.status < 2 && !mine.some((a) => a.kind === "graduated") && (
+        <button type="button" className="link-btn" onClick={() => void add({ token: m.token, symbol: m.symbol, kind: "graduated" })}>{t("Tell me when it graduates")}</button>
+      )}
+      {mine.length > 0 && (
+        <ul className="alert-list">
+          {mine.map((a) => (
+            <li key={a.id}>
+              <span>{a.kind === "graduated" ? t("When it graduates") : a.kind === "above" ? t("Above {0} ETH", compact(a.price!, 4)) : t("Below {0} ETH", compact(a.price!, 4))}</span>
+              <button type="button" className="icon-btn" aria-label={t("Remove alert")} onClick={() => remove(a.id)}>×</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="fine">{perm === "granted" ? t("Alerts fire while Ondol is open in a tab or as the installed app.") : perm === "denied" ? t("Notifications are blocked in this browser, so alerts show inside Ondol only.") : t("Alerts fire while Ondol is open. Your browser may ask to allow notifications.")}</p>
+    </section>
+  );
+}
+
+function TrustCard({ m, rows }: { m: Market; rows: ReturnType<typeof useData>["swaps"][string] }) {
+  const { holders, markets } = useData();
+  const checks = useMemo(() => trustChecks(m, rows, holders, markets), [m, rows, holders, markets]);
+  const sum = trustSummary(checks);
+  return (
+    <section className={`panel trust trust-${sum.level}`} aria-labelledby="trust-h">
+      <div className="trust-head">
+        <h2 id="trust-h">{t("Before you buy")}</h2>
+        <span className={`badge trust-badge-${sum.level}`}>
+          {sum.bad ? t("{0} red flags", sum.bad) : sum.warn ? t("{0} things to watch", sum.warn) : t("No red flags")}
+        </span>
+      </div>
+      <ul className="trust-list">
+        {checks.map((c) => (
+          <li key={c.id} className={`tc tc-${c.level}`}>
+            <span className="tc-ico" aria-hidden="true">{LEVEL_ICON[c.level]}</span>
+            <span><b>{c.title}</b><span>{c.detail}</span></span>
+          </li>
+        ))}
+      </ul>
+      <p className="fine">{t("Read from the chain. These checks show how the token behaves so far; they do not make any token safe.")}</p>
+    </section>
   );
 }
 
@@ -443,11 +512,11 @@ function HolderList({ m }: { m: Market }) {
     <>
       <div className="holder-sum">
         <div><b>{people.length}</b><span>{t("wallets hold {0}", m.symbol)}</span></div>
-        <div><b>{top10.toFixed(1)}%</b><span>{t("held by the top 10 wallets")}</span></div>
+        <div><b>{fmtPct(top10, 1)}</b><span>{t("held by the top 10 wallets")}</span></div>
         {top10 > 50 && <p className="warn-line">{t("The top 10 wallets hold more than half of the supply outside the curve and pool. A few sellers can move the price a lot.")}</p>}
       </div>
       <div className="table-wrap">
-        <table className="table">
+        <table className="table stack">
           <thead><tr><th>#</th><th>{t("Wallet")}</th><th>{m.symbol}</th><th>{t("Share of supply")}</th></tr></thead>
           <tbody>
             {list.slice(0, limit).map((x, i) => {
@@ -458,7 +527,7 @@ function HolderList({ m }: { m: Market }) {
                   <td className="muted">{i + 1}</td>
                   <td>{x.a === curve || x.a === pool ? <span className="addr"><span className="badge badge-soft">{label}</span> <Addr a={x.a} /></span> : <><Who a={x.a} me={me} />{label && <span className="badge badge-soft">{label}</span>}</>}</td>
                   <td>{units(x.v, m.decimals)}</td>
-                  <td><div className="share-cell"><span>{p < 0.01 ? "<0.01" : p.toFixed(2)}%</span><div className="bar-share"><i style={{ width: `${Math.min(100, p)}%` }} /></div></div></td>
+                  <td><div className="share-cell"><span>{p < 0.01 ? `<${fmtPct(0.01)}` : fmtPct(p, 2)}</span><div className="bar-share"><i style={{ width: `${Math.min(100, p)}%` }} /></div></div></td>
                 </tr>
               );
             })}
@@ -481,7 +550,7 @@ function About({ m }: { m: Market }) {
         {m.status === 3 && <div><dt>{t("Ammora pool")}</dt><dd><Addr a={m.canonicalPool} /></dd></div>}
         <div><dt>{t("Created in")}</dt><dd><Addr a={m.tx} kind="tx" /></dd></div>
         <div><dt>{t("Ammora Config")}</dt><dd>#{m.configId}</dd></div>
-        <div><dt>{t("Curve trading fee")}</dt><dd>{(m.feeBps / 100).toFixed(2)}%</dd></div>
+        <div><dt>{t("Curve trading fee")}</dt><dd>{fmtPct(m.feeBps / 100, 2)}</dd></div>
         <div><dt>{t("Decimals")}</dt><dd>{m.decimals}</dd></div>
         <div><dt>{t("Total supply")}</dt><dd>{units(m.totalSupply, m.decimals)}</dd></div>
         <div><dt>{t("Creator")}</dt><dd><Who a={m.creator} /></dd></div>

@@ -8,11 +8,19 @@ import { erc20Abi } from "viem";
 export class TradeError extends Error {}
 
 export type StepKind = "wrap" | "approve" | "swap" | "unwrap" | "create" | "migrate" | "claim";
+export type Call = { to: Address; data: Hex; value: bigint };
 export type Step = {
   kind: StepKind;
   label: string;
+  /** The transaction this step sends, when it can be known before earlier steps land.
+   *  Steps with a call can be bundled into one wallet confirmation (EIP-5792). */
+  call?: (account: Address) => Promise<Call>;
   /** Sends the transaction; return its hash. May re-plan against fresh state first. */
   send: (wallet: WalletClient, account: Address) => Promise<Hex>;
+  /** Optional wait before the wallet is asked (shown as "getting ready"), e.g. for the network to confirm an earlier step. */
+  prepare?: () => Promise<void>;
+  /** Shown while prepare() runs. */
+  prepareLabel?: string;
   /** Called after the receipt succeeds. */
   after?: (receiptBlock: bigint) => Promise<void> | void;
 };
@@ -34,12 +42,25 @@ export function unwrapStep(getAmount: () => Promise<bigint>): Step {
   };
 }
 
-export function wrapStep(amount: bigint): Step {
+/** A step defined only by its transaction: send() just sends call(). */
+export function callStep(kind: StepKind, label: string, call: (account: Address) => Promise<Call>): Step {
   return {
-    kind: "wrap",
-    label: t("Wrap ETH to WETH"),
-    send: (w, account) => w.sendTransaction({ account, chain: w.chain, to: WETH, value: amount, data: encodeFunctionData({ abi: wethAbi, functionName: "deposit" }) }),
+    kind,
+    label,
+    call,
+    send: async (w, account) => {
+      const c = await call(account);
+      return w.sendTransaction({ account, chain: w.chain, to: c.to, data: c.data, value: c.value });
+    },
   };
+}
+
+export function wrapStep(amount: bigint): Step {
+  return callStep("wrap", t("Wrap ETH to WETH"), async () => ({ to: WETH, value: amount, data: encodeFunctionData({ abi: wethAbi, functionName: "deposit" }) }));
+}
+
+export function approveCallStep(token: Address, spender: Address, amount: bigint, label: string): Step {
+  return callStep("approve", label, async () => ({ to: token, value: 0n, data: encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [spender, amount] }) }));
 }
 
 export async function balanceOf(token: Address, owner: Address) {

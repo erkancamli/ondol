@@ -59,7 +59,7 @@ export default function Leaderboard() {
         <section className="panel">
           {top.length >= 3 && <Podium list={top.slice(0, 3)} board={board} me={me} />}
           <div className="table-wrap">
-            <table className="table lb-table">
+            <table className="table lb-table stack">
               <thead>
                 {board === "traders"
                   ? <tr><th>#</th><th>{t("Wallet")}</th><th>{t("Volume")}</th><th>{t("Bought")}</th><th>{t("Sold")}</th><th>{t("Trades")}</th><th>{t("Tokens")}</th></tr>

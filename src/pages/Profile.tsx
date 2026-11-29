@@ -5,7 +5,7 @@ import { useData, type Market } from "../lib/data";
 import { useWallet } from "../lib/wallet";
 import { claimableFees } from "../lib/fees";
 import { walletStats } from "../lib/stats";
-import { ago, blockToTime, compact, eth, short, units } from "../lib/format";
+import { ago, blockToTime, compact, eth, short, units, fmtPct } from "../lib/format";
 import { href } from "../lib/router";
 import { explorerAddress } from "../lib/chain";
 import { Addr, Empty, Spinner, Stat, TokenAvatar } from "../ui";
@@ -95,7 +95,7 @@ export default function Profile({ id }: { id: string }) {
           {tab === "created" && (created.length ? <MarketTable list={created} sort={sort} setSort={setSort} /> : <Empty title={t("No tokens created")}>{me ? <a href={href.create}>{t("Create your first token")}</a> : t("This wallet has not launched a token.")}</Empty>)}
           {tab === "holdings" && (holdings.length ? (
             <div className="table-wrap">
-              <table className="table">
+              <table className="table stack">
                 <thead><tr><th>{t("Token")}</th><th>{t("Amount")}</th><th>{t("Worth")}</th><th>{t("Share of supply")}</th></tr></thead>
                 <tbody>
                   {holdings.map(({ m, qty, value, share }) => (
@@ -103,7 +103,7 @@ export default function Profile({ id }: { id: string }) {
                       <td><a className="tok-cell" href={href.token(m.token)}><TokenAvatar seed={m.token} image={m.meta.image} symbol={m.symbol} size={26} /><span>{m.name}</span><span className="muted">{m.symbol}</span></a></td>
                       <td>{compact(qty)}</td>
                       <td>{eth(value, 5)}</td>
-                      <td>{share < 0.01 ? "<0.01" : share.toFixed(2)}%</td>
+                      <td>{share < 0.01 ? `<${fmtPct(0.01)}` : fmtPct(share, 2)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -113,7 +113,7 @@ export default function Profile({ id }: { id: string }) {
           {tab === "trades" && (trades.length ? (
             <>
               <div className="table-wrap">
-                <table className="table">
+                <table className="table stack">
                   <thead><tr><th>{t("Token")}</th><th>{t("Type")}</th><th>{t("ETH")}</th><th>{t("Amount")}</th><th>{t("Where")}</th><th>{t("When")}</th></tr></thead>
                   <tbody>
                     {trades.slice(0, limit).map(({ m, r }) => (

@@ -1,4 +1,4 @@
-import { t } from "./i18n";
+import { DECIMAL, LOCALE, t } from "./i18n";
 import { formatUnits } from "viem";
 import type { Launch, SwapRow } from "./indexer";
 import { BLOCK_TIME_S } from "./constants";
@@ -30,24 +30,27 @@ export function progressOf(l: Launch): number {
   return Math.max(0, Math.min(1, p));
 }
 
-const nf = (max: number, min = 0) => new Intl.NumberFormat("en-US", { maximumFractionDigits: max, minimumFractionDigits: min });
+const nf = (max: number, min = 0) => new Intl.NumberFormat(LOCALE, { maximumFractionDigits: max, minimumFractionDigits: min });
+const compactNf = new Intl.NumberFormat(LOCALE, { notation: "compact", maximumFractionDigits: 2 });
+const dec = (s: string) => (DECIMAL === "." ? s : s.replace(".", DECIMAL));
 
 /** Compact number for display: 1.2K, 3.4M, small values with significant digits. */
 export function compact(n: number, digits = 3): string {
   if (!Number.isFinite(n)) return "–";
   if (n === 0) return "0";
   const a = Math.abs(n);
+  if (a >= 1e4 && LOCALE !== "en-US") return compactNf.format(n);
   if (a >= 1e9) return `${nf(2).format(n / 1e9)}B`;
   if (a >= 1e6) return `${nf(2).format(n / 1e6)}M`;
   if (a >= 1e4) return `${nf(1).format(n / 1e3)}K`;
   if (a >= 1) return nf(2).format(n);
-  if (a >= 1e-4) return n.toPrecision(digits).replace(/\.?0+$/, "");
+  if (a >= 1e-4) return dec(n.toPrecision(digits).replace(/\.?0+$/, ""));
   // Very small prices: 0.0₆42 style subscript zeros, as most trading UIs do.
   const exp = Math.floor(Math.log10(a));
   const zeros = -exp - 1;
   const sig = Math.round((a / 10 ** exp) * 10 ** (digits - 1)).toString().replace(/0+$/, "");
   const sub = String(zeros).split("").map((d) => "₀₁₂₃₄₅₆₇₈₉"[Number(d)]).join("");
-  return `${n < 0 ? "-" : ""}0.0${sub}${sig}`;
+  return `${n < 0 ? "-" : ""}0${DECIMAL}0${sub}${sig}`;
 }
 
 export function eth(n: number, digits = 4): string {
@@ -84,7 +87,7 @@ export function ago(tsSec: number, now = Date.now() / 1000): string {
 
 /** Decimal string → bigint with the token's precision, rejecting malformed input. */
 export function parseAmount(s: string, decimals: number): bigint | null {
-  const t = s.trim();
+  const t = s.trim().replace(",", ".");
   if (!/^\d*\.?\d*$/.test(t) || t === "" || t === ".") return null;
   const [w = "0", f = ""] = t.split(".");
   if (f.length > decimals) return null;
@@ -105,4 +108,14 @@ export function pctChange(x: number | null): string {
   if (a < 0.01) return "0%";
   const s = a >= 1000 ? compact(a) : a >= 100 ? a.toFixed(0) : a.toFixed(2);
   return `${v > 0 ? "+" : "−"}${s}%`;
+}
+
+/** A percentage in the reader's language: 5.7% in English, %5,7 in Turkish. `n` is already in percent. */
+export function fmtPct(n: number, digits = 2): string {
+  return new Intl.NumberFormat(LOCALE, { style: "percent", maximumFractionDigits: digits, minimumFractionDigits: 0 }).format(n / 100);
+}
+
+/** A plain number with the reader's decimal mark. */
+export function num(n: number, digits = 2): string {
+  return n.toLocaleString(LOCALE, { maximumFractionDigits: digits });
 }
