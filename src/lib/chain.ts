@@ -21,7 +21,8 @@ export const explorerTx = (h: string) => `${EXPLORER}/tx/${h}`;
 export const explorerAddress = (a: string) => `${EXPLORER}/address/${a}`;
 
 export const FAUCETS = [
-  { name: "GIWA faucet", url: "https://faucet.giwa.io/" },
+  // Ordered by reliability: faucet.giwa.io refuses connections from some regions.
   { name: "Nodit faucet", url: "https://faucet.lambda256.io/giwa-sepolia" },
   { name: "Alchemy faucet", url: "https://www.alchemy.com/faucets/giwa-sepolia" },
+  { name: "GIWA faucet", url: "https://faucet.giwa.io/" },
 ];

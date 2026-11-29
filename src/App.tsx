@@ -122,7 +122,7 @@ function Sidebar({ route }: { route: Route }) {
         <div className="side-links">
           <a href="https://ammora.org" target="_blank" rel="noopener noreferrer">Ammora</a>
           <a href="https://github.com/erkancamli/ondol" target="_blank" rel="noopener noreferrer">GitHub</a>
-          <a href="https://faucet.giwa.io/" target="_blank" rel="noopener noreferrer">Faucet</a>
+          <a href="https://faucet.lambda256.io/giwa-sepolia" target="_blank" rel="noopener noreferrer">Faucet</a>
         </div>
       </div>
     </aside>

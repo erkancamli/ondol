@@ -202,7 +202,7 @@ export default function Create() {
             {checking ? <><Spinner small /> Checking</> : !account ? "Connect wallet to launch" : wrongChain ? "Switch to GIWA Sepolia" : `Launch ${f.symbol || "token"}`}
           </button>
           {account && bal !== null && bal < 3n * 10n ** 14n && (
-            <p className="fine">You need a little GIWA Sepolia ETH for gas. Get some from the <ExtLink href={FAUCETS[0]!.url}>GIWA faucet</ExtLink> or <ExtLink href={FAUCETS[1]!.url}>Nodit faucet</ExtLink>.</p>
+            <p className="fine">You need a little GIWA Sepolia ETH for gas. Get some from the <ExtLink href={FAUCETS[0]!.url}>Nodit faucet</ExtLink> or the <ExtLink href={FAUCETS[1]!.url}>Alchemy faucet</ExtLink>.</p>
           )}
         </form>
 

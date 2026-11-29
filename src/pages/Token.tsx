@@ -290,7 +290,7 @@ function TradePanel({ m }: { m: Market }) {
       <button type="button" className={`btn btn-block btn-lg ${side === "sell" ? "btn-sell" : "btn-primary"}`} disabled={cta.disabled} onClick={cta.action}>{cta.text}</button>
       {plan && plan.steps.length > 1 && <p className="fine">{plan.steps.map((s) => s.label).join(", then ")}.</p>}
       {account && b && b.eth < 2n * 10n ** 14n && side === "buy" && (
-        <p className="fine">Low on test ETH? Get some from the <ExtLink href={FAUCETS[0]!.url}>GIWA faucet</ExtLink>.</p>
+        <p className="fine">Low on test ETH? Get some from the <ExtLink href={FAUCETS[0]!.url}>Nodit faucet</ExtLink> or the <ExtLink href={FAUCETS[1]!.url}>Alchemy faucet</ExtLink>.</p>
       )}
     </section>
   );
