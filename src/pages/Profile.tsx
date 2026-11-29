@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { formatEther, formatUnits, getAddress, type Address } from "viem";
 import { useData, type Market } from "../lib/data";
@@ -61,42 +62,41 @@ export default function Profile({ id }: { id: string }) {
       <div className="pf-head">
         <TokenAvatar seed={addr} symbol={addr.slice(2, 4)} size={60} />
         <div className="pf-id">
-          <h1>{me ? "Your profile" : short(addr)}</h1>
+          <h1>{me ? t("Your profile") : short(addr)}</h1>
           <div className="tp-meta">
             <Addr a={addr} label={addr} />
-            {stats && stats.firstBlock !== Infinity && <span>First trade {ago(blockToTime(stats.firstBlock, head, headTime))}</span>}
+            {stats && stats.firstBlock !== Infinity && <span>{t("First trade ")}{ago(blockToTime(stats.firstBlock, head, headTime))}</span>}
           </div>
         </div>
         <div className="tp-links">
-          {me && <a className="btn btn-ghost btn-sm" href={href.portfolio}>Open portfolio</a>}
-          <a className="btn btn-ghost btn-sm" href={explorerAddress(addr)} target="_blank" rel="noreferrer">View on explorer</a>
+          {me && <a className="btn btn-ghost btn-sm" href={href.portfolio}>{t("Open portfolio")}</a>}
+          <a className="btn btn-ghost btn-sm" href={explorerAddress(addr)} target="_blank" rel="noreferrer">{t("View on explorer")}</a>
         </div>
       </div>
 
       <div className="tp-stats">
-        <Stat label="Traded" value={stats ? eth(stats.volume, 4) : "–"} sub={stats ? `${stats.trades} trades on ${stats.tokensTraded} tokens` : "No trades yet"} />
-        <Stat label="Holding" value={holdings.length ? eth(worth, 4) : "–"} sub={`${holdings.length} tokens at today's price`} />
-        <Stat label="Tokens created" value={created.length} sub={`${graduated} graduated`} />
-        <Stat label="Volume on their tokens" value={stats?.creatorVolume ? eth(stats.creatorVolume, 4) : "–"} sub="Every trader, curve and pool" />
-        <Stat label="Fees to claim" value={fees == null ? <Spinner small /> : eth(Number(formatEther(fees)), 5)} sub={me ? <a href={href.portfolio}>Claim in Portfolio</a> : "Creator and referral share"} />
+        <Stat label={t("Traded")} value={stats ? eth(stats.volume, 4) : "–"} sub={stats ? t("{0} trades on {1} tokens", stats.trades, stats.tokensTraded) : t("No trades yet")} />
+        <Stat label={t("Holding")} value={holdings.length ? eth(worth, 4) : "–"} sub={t("{0} tokens at today's price", holdings.length)} />
+        <Stat label={t("Tokens created")} value={created.length} sub={t("{0} graduated", graduated)} />
+        <Stat label={t("Volume on their tokens")} value={stats?.creatorVolume ? eth(stats.creatorVolume, 4) : "–"} sub={t("Every trader, curve and pool")} />
+        <Stat label={t("Fees to claim")} value={fees == null ? <Spinner small /> : eth(Number(formatEther(fees)), 5)} sub={me ? <a href={href.portfolio}>{t("Claim in Portfolio")}</a> : t("Creator and referral share")} />
       </div>
 
       {empty && created.length === 0 ? (
-        <Empty title="Nothing on Ondol yet" action={me ? <a className="btn btn-primary" href={href.explore}>Explore tokens</a> : undefined}>
-          This wallet has not created, traded or held a token from Ammora's GIWA launch factory.
-        </Empty>
+        <Empty title={t("Nothing on Ondol yet")} action={me ? <a className="btn btn-primary" href={href.explore}>{t("Explore tokens")}</a> : undefined}>
+          {t("This wallet has not created, traded or held a token from Ammora's GIWA launch factory.")}</Empty>
       ) : (
         <section className="panel">
           <div className="tabs" role="tablist">
-            <button type="button" role="tab" aria-selected={tab === "created"} className={tab === "created" ? "tab active" : "tab"} onClick={() => setTab("created")}>Created <span className="count">{created.length}</span></button>
-            <button type="button" role="tab" aria-selected={tab === "holdings"} className={tab === "holdings" ? "tab active" : "tab"} onClick={() => setTab("holdings")}>Holdings <span className="count">{holdings.length}</span></button>
-            <button type="button" role="tab" aria-selected={tab === "trades"} className={tab === "trades" ? "tab active" : "tab"} onClick={() => setTab("trades")}>Trades <span className="count">{trades.length}</span></button>
+            <button type="button" role="tab" aria-selected={tab === "created"} className={tab === "created" ? "tab active" : "tab"} onClick={() => setTab("created")}>{t("Created ")}<span className="count">{created.length}</span></button>
+            <button type="button" role="tab" aria-selected={tab === "holdings"} className={tab === "holdings" ? "tab active" : "tab"} onClick={() => setTab("holdings")}>{t("Holdings ")}<span className="count">{holdings.length}</span></button>
+            <button type="button" role="tab" aria-selected={tab === "trades"} className={tab === "trades" ? "tab active" : "tab"} onClick={() => setTab("trades")}>{t("Trades ")}<span className="count">{trades.length}</span></button>
           </div>
-          {tab === "created" && (created.length ? <MarketTable list={created} sort={sort} setSort={setSort} /> : <Empty title="No tokens created">{me ? <a href={href.create}>Create your first token</a> : "This wallet has not launched a token."}</Empty>)}
+          {tab === "created" && (created.length ? <MarketTable list={created} sort={sort} setSort={setSort} /> : <Empty title={t("No tokens created")}>{me ? <a href={href.create}>{t("Create your first token")}</a> : t("This wallet has not launched a token.")}</Empty>)}
           {tab === "holdings" && (holdings.length ? (
             <div className="table-wrap">
               <table className="table">
-                <thead><tr><th>Token</th><th>Amount</th><th>Worth</th><th>Share of supply</th></tr></thead>
+                <thead><tr><th>{t("Token")}</th><th>{t("Amount")}</th><th>{t("Worth")}</th><th>{t("Share of supply")}</th></tr></thead>
                 <tbody>
                   {holdings.map(({ m, qty, value, share }) => (
                     <tr key={m.key}>
@@ -109,12 +109,12 @@ export default function Profile({ id }: { id: string }) {
                 </tbody>
               </table>
             </div>
-          ) : <Empty title="No holdings">This wallet holds none of these tokens right now.</Empty>)}
+          ) : <Empty title={t("No holdings")}>{t("This wallet holds none of these tokens right now.")}</Empty>)}
           {tab === "trades" && (trades.length ? (
             <>
               <div className="table-wrap">
                 <table className="table">
-                  <thead><tr><th>Token</th><th>Type</th><th>ETH</th><th>Amount</th><th>Where</th><th>When</th></tr></thead>
+                  <thead><tr><th>{t("Token")}</th><th>{t("Type")}</th><th>{t("ETH")}</th><th>{t("Amount")}</th><th>{t("Where")}</th><th>{t("When")}</th></tr></thead>
                   <tbody>
                     {trades.slice(0, limit).map(({ m, r }) => (
                       <tr key={`${r[6]}-${r[8]}`}>
@@ -129,9 +129,9 @@ export default function Profile({ id }: { id: string }) {
                   </tbody>
                 </table>
               </div>
-              {trades.length > limit && <div className="center"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setLimit((l) => l + 50)}>Show older trades</button></div>}
+              {trades.length > limit && <div className="center"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setLimit((l) => l + 50)}>{t("Show older trades")}</button></div>}
             </>
-          ) : <Empty title="No trades">This wallet has not traded on the curve or in a pool.</Empty>)}
+          ) : <Empty title={t("No trades")}>{t("This wallet has not traded on the curve or in a pool.")}</Empty>)}
         </section>
       )}
     </div>

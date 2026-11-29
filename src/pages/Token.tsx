@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { erc20Abi, formatEther, formatUnits, type Address } from "viem";
 import { useData, type Market } from "../lib/data";
@@ -20,9 +21,8 @@ export default function TokenPage({ id }: { id: string }) {
   if (!m) {
     return (
       <div className="page">
-        <Empty title="Token not found" action={<a className="btn btn-primary" href={href.explore}>Back to all tokens</a>}>
-          Ondol lists tokens created by Ammora's GIWA launch factory. A token made in the last few seconds can take a moment to appear.
-        </Empty>
+        <Empty title={t("Token not found")} action={<a className="btn btn-primary" href={href.explore}>{t("Back to all tokens")}</a>}>
+          {t("Ondol lists tokens created by Ammora's GIWA launch factory. A token made in the last few seconds can take a moment to appear.")}</Empty>
       </div>
     );
   }
@@ -38,41 +38,38 @@ function TokenView({ m, rows, head, headTime }: { m: Market; rows: ReturnType<ty
 
   return (
     <div className="page token-page">
-      <a className="back" href={href.explore}><Icon.back /> All tokens</a>
+      <a className="back" href={href.explore}><Icon.back /> {t("All tokens")}</a>
       <div className="tp-head">
         <TokenAvatar seed={m.token} image={m.meta.image} symbol={m.symbol} size={64} />
         <div className="tp-title">
           <h1>{m.name} <span className="tp-sym">{m.symbol}</span><StarButton on={has(m.token)} onToggle={() => toggle(m.token)} label={m.symbol} /></h1>
           <div className="tp-meta">
-            {m.status === 1 && <span className="badge">On the curve</span>}
-            {m.status === 2 && <span className="badge badge-gold">Ready to graduate</span>}
-            {m.status === 3 && <span className="badge badge-gold">Graduated</span>}
-            <span>Token <Addr a={m.token} /></span>
-            <span>Creator <Who a={m.creator} /></span>
+            {m.status === 1 && <span className="badge">{t("On the curve")}</span>}
+            {m.status === 2 && <span className="badge badge-gold">{t("Ready to graduate")}</span>}
+            {m.status === 3 && <span className="badge badge-gold">{t("Graduated")}</span>}
+            <span>{t("Token ")}<Addr a={m.token} /></span>
+            <span>{t("Creator ")}<Who a={m.creator} /></span>
             <span>{ago(m.createdAt)}</span>
           </div>
         </div>
         <div className="tp-links">
-          {m.meta.website && <ExtLink href={m.meta.website} showHost>Website</ExtLink>}
+          {m.meta.website && <ExtLink href={m.meta.website} showHost>{t("Website")}</ExtLink>}
           {m.meta.x && <ExtLink href={m.meta.x} showHost>X</ExtLink>}
-          {m.meta.telegram && <ExtLink href={m.meta.telegram} showHost>Telegram</ExtLink>}
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSharing(true)}>Share</button>
+          {m.meta.telegram && <ExtLink href={m.meta.telegram} showHost>{t("Telegram")}</ExtLink>}
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSharing(true)}>{t("Share")}</button>
         </div>
       </div>
 
       <ShareCard m={m} open={sharing} onClose={() => setSharing(false)} />
       <p className="trust-note">
-        Anyone can create a token on Ammora, and the creator picks its name, image and links. A familiar name does not mean the
-        project is real. Check the token address <Addr a={m.token} /> before you buy. Ondol only trades tokens made by Ammora's
-        GIWA launch factory, so every token here runs the same standard contract.
-      </p>
+        {t("Anyone can create a token on Ammora, and the creator picks its name, image and links. A familiar name does not mean the project is real. Check the token address ")}<Addr a={m.token} /> {t("before you buy. Ondol only trades tokens made by Ammora's GIWA launch factory, so every token here runs the same standard contract.")}</p>
 
       <div className="tp-stats">
-        <Stat label="Price" value={eth(m.price, 4)} sub={m.change24h == null ? "No trades in 24h" : <span className={m.change24h >= 0 ? "up" : "down"}>{pctChange(m.change24h)} in 24h</span>} />
-        <Stat label="Market cap" value={eth(m.mcap, 4)} sub={`${compact(Number(formatUnits(BigInt(m.totalSupply), m.decimals)))} supply`} />
-        <Stat label="24h volume" value={m.vol24h ? eth(m.vol24h, 4) : "–"} sub={`${m.trades24h} trades`} />
-        <Stat label="Holders" value={m.holders} sub={`${m.traders} traders, ${m.trades} trades`} />
-        <Stat label={m.status >= 2 ? "Graduated" : "Bonding curve"} value={m.status >= 2 ? "In pool" : `${Math.floor(m.progress * 100)}%`} sub={m.status === 3 ? "Starting liquidity locked" : m.status === 2 ? "Waiting for the graduation step" : `${eth(Number(formatEther(BigInt(m.quoteReserve))), 3)} raised`} />
+        <Stat label={t("Price")} value={eth(m.price, 4)} sub={m.change24h == null ? t("No trades in 24h") : <span className={m.change24h >= 0 ? "up" : "down"}>{pctChange(m.change24h)} {t("in 24h")}</span>} />
+        <Stat label={t("Market cap")} value={eth(m.mcap, 4)} sub={t("{0} supply", compact(Number(formatUnits(BigInt(m.totalSupply), m.decimals))))} />
+        <Stat label={t("24h volume")} value={m.vol24h ? eth(m.vol24h, 4) : "–"} sub={t("{0} trades", m.trades24h)} />
+        <Stat label={t("Holders")} value={m.holders} sub={t("{0} traders, {1} trades", m.traders, m.trades)} />
+        <Stat label={m.status >= 2 ? t("Graduated") : t("Bonding curve")} value={m.status >= 2 ? t("In pool") : `${Math.floor(m.progress * 100)}%`} sub={m.status === 3 ? t("Starting liquidity locked") : m.status === 2 ? t("Waiting for the graduation step") : t("{0} raised", eth(Number(formatEther(BigInt(m.quoteReserve))), 3))} />
       </div>
 
       <div className="tp-grid">
@@ -83,10 +80,10 @@ function TokenView({ m, rows, head, headTime }: { m: Market; rows: ReturnType<ty
 
           <section className="panel">
             <div className="tabs" role="tablist">
-              <button type="button" role="tab" aria-selected={tab === "trades"} className={tab === "trades" ? "tab active" : "tab"} onClick={() => setTab("trades")}>Trades</button>
-              <button type="button" role="tab" aria-selected={tab === "holders"} className={tab === "holders" ? "tab active" : "tab"} onClick={() => setTab("holders")}>Holders <span className="count">{m.holders}</span></button>
-              <button type="button" role="tab" aria-selected={tab === "traders"} className={tab === "traders" ? "tab active" : "tab"} onClick={() => setTab("traders")}>Top traders</button>
-              <button type="button" role="tab" aria-selected={tab === "about"} className={tab === "about" ? "tab active" : "tab"} onClick={() => setTab("about")}>About</button>
+              <button type="button" role="tab" aria-selected={tab === "trades"} className={tab === "trades" ? "tab active" : "tab"} onClick={() => setTab("trades")}>{t("Trades")}</button>
+              <button type="button" role="tab" aria-selected={tab === "holders"} className={tab === "holders" ? "tab active" : "tab"} onClick={() => setTab("holders")}>{t("Holders ")}<span className="count">{m.holders}</span></button>
+              <button type="button" role="tab" aria-selected={tab === "traders"} className={tab === "traders" ? "tab active" : "tab"} onClick={() => setTab("traders")}>{t("Top traders")}</button>
+              <button type="button" role="tab" aria-selected={tab === "about"} className={tab === "about" ? "tab active" : "tab"} onClick={() => setTab("about")}>{t("About")}</button>
             </div>
             {tab === "trades" ? <Trades m={m} rows={rows} head={head} headTime={headTime} /> : tab === "holders" ? <HolderList m={m} /> : tab === "traders" ? <TopTraders m={m} rows={rows} /> : <About m={m} />}
           </section>
@@ -188,47 +185,47 @@ function TradePanel({ m }: { m: Market }) {
   const go = async () => {
     if (!plan) return;
     const outText = `${units(plan.quote.expectedOut, side === "buy" ? m.decimals : 18)} ${symOut}`;
-    const ok = await start(side === "buy" ? `Buy ${m.symbol}` : `Sell ${m.symbol}`, plan.steps, {
+    const ok = await start(side === "buy" ? t("Buy {0}", m.symbol) : t("Sell {0}", m.symbol), plan.steps, {
       onDone: async () => {
         await refreshOne(m.curve);
         reload();
-        return <p>You received about {outText}.{plan.quote.graduates && " Your buy filled the curve, so this token is ready to graduate."}</p>;
+        return <p>{t("You received about {0}.", outText)}{plan.quote.graduates && t(" Your buy filled the curve, so this token is ready to graduate.")}</p>;
       },
     });
     if (ok) setAmount("");
   };
 
   let cta: { text: string; action?: () => void; disabled?: boolean };
-  if (m.status === 2) cta = { text: "Trading pauses until graduation", disabled: true };
-  else if (!account) cta = { text: "Connect wallet", action: () => openPicker(true) };
-  else if (wrongChain) cta = { text: "Switch to GIWA Sepolia", action: () => void switchChain() };
-  else if (!amount) cta = { text: "Enter an amount", disabled: true };
-  else if (amountIn == null) cta = { text: "Check the amount", disabled: true };
-  else if (insufficient) cta = { text: `Not enough ${side === "buy" ? "ETH" : m.symbol}`, disabled: true };
-  else if (quoting && !plan) cta = { text: "Getting a quote", disabled: true };
-  else if (qErr) cta = { text: side === "buy" ? `Buy ${m.symbol}` : `Sell ${m.symbol}`, disabled: true };
-  else if (plan) cta = { text: plan.steps.length > 1 ? `${side === "buy" ? "Buy" : "Sell"} ${m.symbol} (${plan.steps.length} steps)` : side === "buy" ? `Buy ${m.symbol}` : `Sell ${m.symbol}`, action: () => void go() };
-  else cta = { text: "Getting a quote", disabled: true };
+  if (m.status === 2) cta = { text: t("Trading pauses until graduation"), disabled: true };
+  else if (!account) cta = { text: t("Connect wallet"), action: () => openPicker(true) };
+  else if (wrongChain) cta = { text: t("Switch to GIWA Sepolia"), action: () => void switchChain() };
+  else if (!amount) cta = { text: t("Enter an amount"), disabled: true };
+  else if (amountIn == null) cta = { text: t("Check the amount"), disabled: true };
+  else if (insufficient) cta = { text: t("Not enough {0}", side === "buy" ? "ETH" : m.symbol), disabled: true };
+  else if (quoting && !plan) cta = { text: t("Getting a quote"), disabled: true };
+  else if (qErr) cta = { text: side === "buy" ? t("Buy {0}", m.symbol) : t("Sell {0}", m.symbol), disabled: true };
+  else if (plan) cta = { text: plan.steps.length > 1 ? `${side === "buy" ? t("Buy") : t("Sell")} ${m.symbol} (${plan.steps.length} steps)` : side === "buy" ? t("Buy {0}", m.symbol) : t("Sell {0}", m.symbol), action: () => void go() };
+  else cta = { text: t("Getting a quote"), disabled: true };
 
   const q = plan?.quote;
   return (
-    <section className="panel trade" aria-label="Trade">
+    <section className="panel trade" aria-label={t("Trade")}>
       <div className="seg" role="tablist">
-        <button type="button" role="tab" aria-selected={side === "buy"} className={side === "buy" ? "on buy" : ""} onClick={() => { setSide("buy"); setAmount(""); }}>Buy</button>
-        <button type="button" role="tab" aria-selected={side === "sell"} className={side === "sell" ? "on sell" : ""} onClick={() => { setSide("sell"); setAmount(""); }}>Sell</button>
-        <button type="button" className="icon-btn settings" aria-label="Trade settings" aria-expanded={showSettings} onClick={() => setShowSettings((s) => !s)}><Gear /></button>
+        <button type="button" role="tab" aria-selected={side === "buy"} className={side === "buy" ? "on buy" : ""} onClick={() => { setSide("buy"); setAmount(""); }}>{t("Buy")}</button>
+        <button type="button" role="tab" aria-selected={side === "sell"} className={side === "sell" ? "on sell" : ""} onClick={() => { setSide("sell"); setAmount(""); }}>{t("Sell")}</button>
+        <button type="button" className="icon-btn settings" aria-label={t("Trade settings")} aria-expanded={showSettings} onClick={() => setShowSettings((s) => !s)}><Gear /></button>
       </div>
 
       {showSettings && (
         <div className="settings-box">
           <div className="set-row">
-            <span>Slippage limit</span>
+            <span>{t("Slippage limit")}</span>
             <div className="chips">
               {[50, 100, 300].map((s) => (
                 <button key={s} type="button" className={slippage === s ? "chip on" : "chip"} onClick={() => setSlippage(s)}>{s / 100}%</button>
               ))}
               <label className="chip chip-input">
-                <input inputMode="decimal" aria-label="Custom slippage percent" placeholder="Custom" onChange={(e) => {
+                <input inputMode="decimal" aria-label={t("Custom slippage percent")} placeholder={t("Custom")} onChange={(e) => {
                   const v = Number(e.target.value);
                   if (Number.isFinite(v) && v > 0 && v <= 20) setSlippage(Math.round(v * 100));
                 }} />%
@@ -236,12 +233,12 @@ function TradePanel({ m }: { m: Market }) {
             </div>
           </div>
           <label className="set-row toggle">
-            <span>Approve only the exact amount each time</span>
+            <span>{t("Approve only the exact amount each time")}</span>
             <input type="checkbox" checked={!unlimited} onChange={(e) => setUnlimited(!e.target.checked)} />
           </label>
           {side === "sell" && (
             <label className="set-row toggle">
-              <span>Receive ETH instead of WETH</span>
+              <span>{t("Receive ETH instead of WETH")}</span>
               <input type="checkbox" checked={receiveEth} onChange={(e) => setReceiveEth(e.target.checked)} />
             </label>
           )}
@@ -250,15 +247,15 @@ function TradePanel({ m }: { m: Market }) {
 
       <div className="field">
         <div className="field-top">
-          <span>You pay</span>
+          <span>{t("You pay")}</span>
           {b && (
             <button type="button" className="link-btn" onClick={setMax}>
-              Balance {side === "buy" ? eth(Number(b.eth + b.weth) / 1e18, 5) : `${units(b.token, m.decimals)} ${m.symbol}`}
+              {t("Balance ")}{side === "buy" ? eth(Number(b.eth + b.weth) / 1e18, 5) : `${units(b.token, m.decimals)} ${m.symbol}`}
             </button>
           )}
         </div>
         <div className="field-in">
-          <input inputMode="decimal" autoComplete="off" placeholder="0.0" value={amount} aria-label={`Amount in ${symIn}`}
+          <input inputMode="decimal" autoComplete="off" placeholder="0.0" value={amount} aria-label={t("Amount in {0}", symIn)}
             onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^0-9.]/g, ""))} />
           <span className="unit">{symIn}</span>
         </div>
@@ -270,29 +267,29 @@ function TradePanel({ m }: { m: Market }) {
       </div>
 
       <div className="receive">
-        <span>You receive</span>
+        <span>{t("You receive")}</span>
         <strong>{quoting ? <Spinner small /> : q ? `${units(q.expectedOut, side === "buy" ? m.decimals : 18)} ${symOut}` : "–"}</strong>
       </div>
 
       {q && (
         <dl className="details">
-          <div><dt>Minimum after slippage</dt><dd>{units(q.minimumOut, side === "buy" ? m.decimals : 18)} {symOut}</dd></div>
-          <div><dt>Price impact</dt><dd className={q.priceImpactBps != null && q.priceImpactBps > 500 ? "down" : ""}>{q.priceImpactBps == null ? "–" : `${(q.priceImpactBps / 100).toFixed(2)}%`}</dd></div>
-          <div><dt>Fee</dt><dd>{units(q.fee, q.feeInQuote ? 18 : m.decimals, 6)} {q.feeInQuote ? "ETH" : m.symbol}</dd></div>
-          <div><dt>Route</dt><dd>{venue === "pool" ? "Ammora pool" : "Ammora bonding curve"}</dd></div>
+          <div><dt>{t("Minimum after slippage")}</dt><dd>{units(q.minimumOut, side === "buy" ? m.decimals : 18)} {symOut}</dd></div>
+          <div><dt>{t("Price impact")}</dt><dd className={q.priceImpactBps != null && q.priceImpactBps > 500 ? "down" : ""}>{q.priceImpactBps == null ? "–" : `${(q.priceImpactBps / 100).toFixed(2)}%`}</dd></div>
+          <div><dt>{t("Fee")}</dt><dd>{units(q.fee, q.feeInQuote ? 18 : m.decimals, 6)} {q.feeInQuote ? "ETH" : m.symbol}</dd></div>
+          <div><dt>{t("Route")}</dt><dd>{venue === "pool" ? t("Ammora pool") : t("Ammora bonding curve")}</dd></div>
         </dl>
       )}
       {q?.graduates && (
-        <p className="note note-gold">This buy fills the curve. {q.refund > 0n && <>The curve only needs part of your amount; {eth(Number(q.refund) / 1e18, 6)} comes back to you. </>}After it, anyone can graduate the token into its pool.</p>
+        <p className="note note-gold">{t("This buy fills the curve. ")}{q.refund > 0n && <>{t("The curve only needs part of your amount; {0} comes back to you.", eth(Number(q.refund) / 1e18, 6))} </>}{t("After it, anyone can graduate the token into its pool.")}</p>
       )}
-      {slippage > 500 && <p className="note note-red">Your slippage limit is {slippage / 100}%. A trade can fill at a price that much worse than the quote.</p>}
-      {q && q.priceImpactBps != null && q.priceImpactBps > 1500 && <p className="note note-red">This trade moves the price by {(q.priceImpactBps / 100).toFixed(0)}%. {venue === "curve" ? "Curves start thin, so early buys move the price a lot." : "Consider a smaller amount."}</p>}
+      {slippage > 500 && <p className="note note-red">{t("Your slippage limit is {0}%. A trade can fill at a price that much worse than the quote.", slippage / 100)}</p>}
+      {q && q.priceImpactBps != null && q.priceImpactBps > 1500 && <p className="note note-red">{t("This trade moves the price by {0}%.", (q.priceImpactBps / 100).toFixed(0))} {venue === "curve" ? t("Curves start thin, so early buys move the price a lot.") : t("Consider a smaller amount.")}</p>}
       {qErr && <p className="error-text" role="alert">{qErr}</p>}
 
       <button type="button" className={`btn btn-block btn-lg ${side === "sell" ? "btn-sell" : "btn-primary"}`} disabled={cta.disabled} onClick={cta.action}>{cta.text}</button>
-      {plan && plan.steps.length > 1 && <p className="fine">{plan.steps.map((s) => s.label).join(", then ")}.</p>}
+      {plan && plan.steps.length > 1 && <p className="fine">{plan.steps.map((s) => s.label).join(t(", then "))}.</p>}
       {account && b && b.eth < 2n * 10n ** 14n && side === "buy" && (
-        <p className="fine">Low on test ETH? Get some from the <ExtLink href={FAUCETS[0]!.url}>Nodit faucet</ExtLink> or the <ExtLink href={FAUCETS[1]!.url}>Alchemy faucet</ExtLink>.</p>
+        <p className="fine">{t("Low on test ETH? Get some from the ")}<ExtLink href={FAUCETS[0]!.url}>{t("Nodit faucet")}</ExtLink> {t("or the ")}<ExtLink href={FAUCETS[1]!.url}>{t("Alchemy faucet")}</ExtLink>.</p>
       )}
     </section>
   );
@@ -308,24 +305,22 @@ function Graduation({ m, graduated }: { m: Market; graduated: boolean }) {
   const target = Number(formatEther(BigInt(m.migrationQuoteThreshold)));
   return (
     <section className="panel grad">
-      <h2>{m.status === 3 ? "Graduated" : m.status === 2 ? "Ready to graduate" : "Bonding curve"}</h2>
+      <h2>{m.status === 3 ? t("Graduated") : m.status === 2 ? t("Ready to graduate") : t("Bonding curve")}</h2>
       <Tiles value={m.progress} graduated={graduated} count={12} size="lg" />
       {m.status === 1 && (
         <p>
-          <strong>{eth(raised, 4)}</strong> raised of <strong>{eth(target, 3)}</strong>. When the curve reaches its target, its ETH and the reserved
-          tokens move into an Ammora pool and that liquidity is locked.
-        </p>
+          {t("{0} raised of {1}.", eth(raised, 4), eth(target, 3))}{t(" When the curve reaches its target, its ETH and the reserved tokens move into an Ammora pool and that liquidity is locked.")}</p>
       )}
       {m.status === 2 && (
         <>
-          <p>The curve is full. Graduation is a public step: anyone can send it, and it creates the token's Ammora pool.</p>
-          <button type="button" className="btn btn-gold btn-block" onClick={() => account ? void start(`Graduate ${m.symbol}`, [migrateStep(m)], { onDone: async () => { await refreshOne(m.curve); return <p>{m.symbol} now trades in its Ammora pool.</p>; } }) : openPicker(true)}>
-            Graduate {m.symbol}
+          <p>{t("The curve is full. Graduation is a public step: anyone can send it, and it creates the token's Ammora pool.")}</p>
+          <button type="button" className="btn btn-gold btn-block" onClick={() => account ? void start(t("Graduate {0}", m.symbol), [migrateStep(m)], { onDone: async () => { await refreshOne(m.curve); return <p>{t("{0} now trades in its Ammora pool.", m.symbol)}</p>; } }) : openPicker(true)}>
+            {t("Graduate {0}", m.symbol)}
           </button>
         </>
       )}
       {m.status === 3 && (
-        <p>This token trades in its Ammora pool <Addr a={m.canonicalPool} />. The pool's starting liquidity is locked.</p>
+        <p>{t("This token trades in its Ammora pool ")}<Addr a={m.canonicalPool} />{t(". The pool's starting liquidity is locked.")}</p>
       )}
     </section>
   );
@@ -339,11 +334,11 @@ function Position({ m }: { m: Market }) {
   const share = Number(b.token) / Number(BigInt(m.totalSupply) || 1n);
   return (
     <section className="panel pos">
-      <h2>Your position</h2>
+      <h2>{t("Your position")}</h2>
       <dl className="details">
-        <div><dt>Holding</dt><dd>{compact(tokens)} {m.symbol}</dd></div>
-        <div><dt>Worth about</dt><dd>{eth(tokens * m.price, 5)}</dd></div>
-        <div><dt>Share of supply</dt><dd>{(share * 100).toFixed(share < 0.001 ? 4 : 2)}%</dd></div>
+        <div><dt>{t("Holding")}</dt><dd>{compact(tokens)} {m.symbol}</dd></div>
+        <div><dt>{t("Worth about")}</dt><dd>{eth(tokens * m.price, 5)}</dd></div>
+        <div><dt>{t("Share of supply")}</dt><dd>{(share * 100).toFixed(share < 0.001 ? 4 : 2)}%</dd></div>
       </dl>
     </section>
   );
@@ -359,23 +354,23 @@ function Trades({ m, rows, head, headTime }: { m: Market; rows: ReturnType<typeo
   const list = useMemo(() => [...rows].reverse().filter((r) => !mine || r[2].toLowerCase() === me), [rows, mine, me]);
   const firstHead = useRef(head);
   if (list.length === 0 && !mine) {
-    return <Empty title="No trades yet">The first buy sets the opening price on the curve.</Empty>;
+    return <Empty title={t("No trades yet")}>{t("The first buy sets the opening price on the curve.")}</Empty>;
   }
   return (
     <>
-      {account && <div className="tabs-row" style={{ marginTop: 8 }}><span /><label className="toggle-line"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Only my trades</label></div>}
-      {list.length === 0 ? <Empty title="You have not traded this token yet" /> : null}
+      {account && <div className="tabs-row" style={{ marginTop: 8 }}><span /><label className="toggle-line"><input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> {t("Only my trades")}</label></div>}
+      {list.length === 0 ? <Empty title={t("You have not traded this token yet")} /> : null}
       <div className="table-wrap">
         <table className="table">
-          <thead><tr><th>Type</th><th>ETH</th><th>{m.symbol}</th><th>Price</th><th>Where</th><th>Trader</th><th>When</th></tr></thead>
+          <thead><tr><th>{t("Type")}</th><th>{t("ETH")}</th><th>{m.symbol}</th><th>{t("Price")}</th><th>{t("Where")}</th><th>{t("Trader")}</th><th>{t("When")}</th></tr></thead>
           <tbody>
             {list.slice(0, limit).map((r, i) => (
               <tr key={`${r[6]}-${r[8] ?? i}`} className={`${me && r[2].toLowerCase() === me ? "mine" : ""}${r[0] > firstHead.current ? " fresh" : ""}`}>
-                <td className={r[1] === 0 ? "up" : "down"}>{r[1] === 0 ? "Buy" : "Sell"}</td>
+                <td className={r[1] === 0 ? "up" : "down"}>{r[1] === 0 ? t("Buy") : t("Sell")}</td>
                 <td>{units(r[3], 18, 5)}</td>
                 <td>{units(r[4], m.decimals)}</td>
                 <td>{compact(priceFromSqrt(r[5], m.decimals), 3)}</td>
-                <td><span className={r[7] === 1 ? "venue venue-pool" : "venue"}>{r[7] === 1 ? "Pool" : "Curve"}</span></td>
+                <td><span className={r[7] === 1 ? "venue venue-pool" : "venue"}>{r[7] === 1 ? t("Pool") : t("Curve")}</span></td>
                 <td><Who a={r[2]} me={me} /></td>
                 <td><a href={`https://sepolia-explorer.giwa.io/tx/${r[6]}`} target="_blank" rel="noreferrer">{ago(blockToTime(r[0], head, headTime))}</a></td>
               </tr>
@@ -383,7 +378,7 @@ function Trades({ m, rows, head, headTime }: { m: Market; rows: ReturnType<typeo
           </tbody>
         </table>
       </div>
-      {list.length > limit && <div className="center"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setLimit((l) => l + 50)}>Show older trades</button></div>}
+      {list.length > limit && <div className="center"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setLimit((l) => l + 50)}>{t("Show older trades")}</button></div>}
     </>
   );
 }
@@ -404,11 +399,11 @@ function TopTraders({ m, rows }: { m: Market; rows: ReturnType<typeof useData>["
     return [...by.values()].sort((a, b) => b.bought + b.sold - (a.bought + a.sold)).slice(0, 25);
   }, [rows]);
   const maxVol = Math.max(...list.map((x) => x.bought + x.sold), 1e-18);
-  if (!list.length) return <Empty title="No traders yet">The first buyer shows up here.</Empty>;
+  if (!list.length) return <Empty title={t("No traders yet")}>{t("The first buyer shows up here.")}</Empty>;
   return (
     <div className="table-wrap">
       <table className="table">
-        <thead><tr><th>Wallet</th><th>Bought</th><th>Sold</th><th>Net {m.symbol} traded</th><th>Trades</th><th>Share of volume</th></tr></thead>
+        <thead><tr><th>{t("Wallet")}</th><th>{t("Bought")}</th><th>{t("Sold")}</th><th>{t("Net {0} traded", m.symbol)}</th><th>{t("Trades")}</th><th>{t("Share of volume")}</th></tr></thead>
         <tbody>
           {list.map((x) => (
             <tr key={x.addr} className={me && x.addr.toLowerCase() === me ? "mine" : ""}>
@@ -417,12 +412,12 @@ function TopTraders({ m, rows }: { m: Market; rows: ReturnType<typeof useData>["
               <td className="down">{eth(x.sold, 5)}</td>
               <td>{x.tokens > 0n ? units(x.tokens, m.decimals) : "0"}</td>
               <td>{x.trades}</td>
-              <td><div className="bar-share" title={`${(((x.bought + x.sold) / maxVol) * 100).toFixed(0)}% of the top wallet`}><i style={{ width: `${((x.bought + x.sold) / maxVol) * 100}%` }} /></div></td>
+              <td><div className="bar-share" title={t("{0}% of the top wallet", (((x.bought + x.sold) / maxVol) * 100).toFixed(0))}><i style={{ width: `${((x.bought + x.sold) / maxVol) * 100}%` }} /></div></td>
             </tr>
           ))}
         </tbody>
       </table>
-      <p className="fine">Counted from curve and pool trades. Tokens sent between wallets are not trades, so they show in Holders instead.</p>
+      <p className="fine">{t("Counted from curve and pool trades. Tokens sent between wallets are not trades, so they show in Holders instead.")}</p>
     </div>
   );
 }
@@ -443,20 +438,20 @@ function HolderList({ m }: { m: Market }) {
   const pct = (v: bigint) => Number((v * 1_000_000n) / supply) / 10_000;
   const people = list.filter((x) => x.a !== curve && x.a !== pool);
   const top10 = people.slice(0, 10).reduce((s, x) => s + pct(x.v), 0);
-  if (!list.length) return <Empty title="No holders yet">Holders appear after the first buy.</Empty>;
+  if (!list.length) return <Empty title={t("No holders yet")}>{t("Holders appear after the first buy.")}</Empty>;
   return (
     <>
       <div className="holder-sum">
-        <div><b>{people.length}</b><span>wallets hold {m.symbol}</span></div>
-        <div><b>{top10.toFixed(1)}%</b><span>held by the top 10 wallets</span></div>
-        {top10 > 50 && <p className="warn-line">The top 10 wallets hold more than half of the supply outside the curve and pool. A few sellers can move the price a lot.</p>}
+        <div><b>{people.length}</b><span>{t("wallets hold {0}", m.symbol)}</span></div>
+        <div><b>{top10.toFixed(1)}%</b><span>{t("held by the top 10 wallets")}</span></div>
+        {top10 > 50 && <p className="warn-line">{t("The top 10 wallets hold more than half of the supply outside the curve and pool. A few sellers can move the price a lot.")}</p>}
       </div>
       <div className="table-wrap">
         <table className="table">
-          <thead><tr><th>#</th><th>Wallet</th><th>{m.symbol}</th><th>Share of supply</th></tr></thead>
+          <thead><tr><th>#</th><th>{t("Wallet")}</th><th>{m.symbol}</th><th>{t("Share of supply")}</th></tr></thead>
           <tbody>
             {list.slice(0, limit).map((x, i) => {
-              const label = x.a === curve ? "Bonding curve" : x.a === pool ? "Ammora pool" : x.a === creator ? "Creator" : null;
+              const label = x.a === curve ? t("Bonding curve") : x.a === pool ? t("Ammora pool") : x.a === creator ? t("Creator") : null;
               const p = pct(x.v);
               return (
                 <tr key={x.a} className={me === x.a ? "mine" : ""}>
@@ -470,8 +465,8 @@ function HolderList({ m }: { m: Market }) {
           </tbody>
         </table>
       </div>
-      {list.length > limit && <div className="center"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setLimit((l) => l + 50)}>Show more holders</button></div>}
-      <p className="fine">Read from every token transfer on GIWA. Tokens still for sale sit in the bonding curve; after graduation they sit in the Ammora pool.</p>
+      {list.length > limit && <div className="center"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setLimit((l) => l + 50)}>{t("Show more holders")}</button></div>}
+      <p className="fine">{t("Read from every token transfer on GIWA. Tokens still for sale sit in the bonding curve; after graduation they sit in the Ammora pool.")}</p>
     </>
   );
 }
@@ -479,17 +474,17 @@ function HolderList({ m }: { m: Market }) {
 function About({ m }: { m: Market }) {
   return (
     <div className="about-token">
-      {m.meta.description ? <p className="desc">{m.meta.description}</p> : <p className="muted">The creator did not add a description.</p>}
+      {m.meta.description ? <p className="desc">{m.meta.description}</p> : <p className="muted">{t("The creator did not add a description.")}</p>}
       <dl className="details">
-        <div><dt>Token</dt><dd><Addr a={m.token} /></dd></div>
-        <div><dt>Bonding curve</dt><dd><Addr a={m.curve} /></dd></div>
-        {m.status === 3 && <div><dt>Ammora pool</dt><dd><Addr a={m.canonicalPool} /></dd></div>}
-        <div><dt>Created in</dt><dd><Addr a={m.tx} kind="tx" /></dd></div>
-        <div><dt>Ammora Config</dt><dd>#{m.configId}</dd></div>
-        <div><dt>Curve trading fee</dt><dd>{(m.feeBps / 100).toFixed(2)}%</dd></div>
-        <div><dt>Decimals</dt><dd>{m.decimals}</dd></div>
-        <div><dt>Total supply</dt><dd>{units(m.totalSupply, m.decimals)}</dd></div>
-        <div><dt>Creator</dt><dd><Who a={m.creator} /></dd></div>
+        <div><dt>{t("Token")}</dt><dd><Addr a={m.token} /></dd></div>
+        <div><dt>{t("Bonding curve")}</dt><dd><Addr a={m.curve} /></dd></div>
+        {m.status === 3 && <div><dt>{t("Ammora pool")}</dt><dd><Addr a={m.canonicalPool} /></dd></div>}
+        <div><dt>{t("Created in")}</dt><dd><Addr a={m.tx} kind="tx" /></dd></div>
+        <div><dt>{t("Ammora Config")}</dt><dd>#{m.configId}</dd></div>
+        <div><dt>{t("Curve trading fee")}</dt><dd>{(m.feeBps / 100).toFixed(2)}%</dd></div>
+        <div><dt>{t("Decimals")}</dt><dd>{m.decimals}</dd></div>
+        <div><dt>{t("Total supply")}</dt><dd>{units(m.totalSupply, m.decimals)}</dd></div>
+        <div><dt>{t("Creator")}</dt><dd><Who a={m.creator} /></dd></div>
       </dl>
     </div>
   );

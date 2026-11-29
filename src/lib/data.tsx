@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { formatEther, zeroAddress, type Address } from "viem";
 import { publicClient } from "./chain";
@@ -164,7 +165,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setHeadTime(Number(blk.timestamp));
       setError(null);
     } catch (e) {
-      setError(e instanceof Error ? e.message.split("\n")[0]! : "Could not reach the GIWA RPC.");
+      setError(e instanceof Error ? e.message.split("\n")[0]! : t("Could not reach the GIWA RPC."));
     } finally {
       busy.current = false;
       setSyncing(false);

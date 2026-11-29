@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { BaseError, ContractFunctionRevertedError, type Hex, type TransactionReceipt } from "viem";
 import { publicClient } from "./chain";
@@ -56,16 +57,16 @@ export async function explainErrorDeep(e: unknown): Promise<string> {
 
 function revertText(name: string): string {
   const map: Record<string, string> = {
-    ExceededSlippage: "The price moved past your slippage limit. Try again or raise slippage.",
-    SlippageExceeded: "The price moved past your slippage limit. Try again or raise slippage.",
-    InsufficientOutput: "The price moved past your slippage limit. Try again or raise slippage.",
-    DeadlineExceeded: "The transaction waited too long and expired. Try again.",
-    PriceRangeViolation: "The pool has no liquidity left on this side of its range.",
-    PoolNotActive: "Trading on this curve is closed.",
-    NotReadyToMigrate: "This curve has not reached its graduation target yet.",
-    AlreadyMigrated: "This token has already graduated.",
+    ExceededSlippage: t("The price moved past your slippage limit. Try again or raise slippage."),
+    SlippageExceeded: t("The price moved past your slippage limit. Try again or raise slippage."),
+    InsufficientOutput: t("The price moved past your slippage limit. Try again or raise slippage."),
+    DeadlineExceeded: t("The transaction waited too long and expired. Try again."),
+    PriceRangeViolation: t("The pool has no liquidity left on this side of its range."),
+    PoolNotActive: t("Trading on this curve is closed."),
+    NotReadyToMigrate: t("This curve has not reached its graduation target yet."),
+    AlreadyMigrated: t("This token has already graduated."),
   };
-  return map[name] ?? `The contract rejected the transaction (${name}).`;
+  return map[name] ?? t("The contract rejected the transaction ({0}).", name);
 }
 
 export function TxProvider({ children }: { children: ReactNode }) {
@@ -102,7 +103,7 @@ export function TxProvider({ children }: { children: ReactNode }) {
         state.steps[i]!.state = "pending";
         push();
         const receipt = await publicClient.waitForTransactionReceipt({ hash, timeout: 180_000, pollingInterval: 1_000 });
-        if (receipt.status !== "success") throw new TradeError("The transaction was mined but reverted. Nothing changed.");
+        if (receipt.status !== "success") throw new TradeError(t("The transaction was mined but reverted. Nothing changed."));
         receipts.push(receipt);
         await steps[i]!.after?.(receipt.blockNumber);
         state.steps[i]!.state = "done";
@@ -124,7 +125,7 @@ export function TxProvider({ children }: { children: ReactNode }) {
     }
     state.finished = true;
     push();
-    toast({ kind: "ok", text: `${title}: done`, hash: receipts[receipts.length - 1]?.transactionHash });
+    toast({ kind: "ok", text: t("{0}: done", title), hash: receipts[receipts.length - 1]?.transactionHash });
     return true;
   }, [account, wrongChain, switchChain, walletClient, toast]);
 
@@ -136,6 +137,6 @@ export function TxProvider({ children }: { children: ReactNode }) {
 
 export function useTx() {
   const v = useContext(Ctx);
-  if (!v) throw new Error("TxProvider missing");
+  if (!v) throw new Error(t("TxProvider missing"));
   return v;
 }

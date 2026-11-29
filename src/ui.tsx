@@ -1,3 +1,4 @@
+import { t } from "./lib/i18n";
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { explorerAddress, explorerTx } from "./lib/chain";
 import { short } from "./lib/format";
@@ -20,7 +21,7 @@ export function Tiles({ value, count = 12, graduated = false, size = "md", label
       width={width}
       height={h}
       role="img"
-      aria-label={label ?? (graduated ? "Graduated" : `${pct}% of the way to graduation`)}
+      aria-label={label ?? (graduated ? t("Graduated") : t("{0}% of the way to graduation", pct))}
     >
       <defs>
         <clipPath id={`${id}-c`}>
@@ -104,8 +105,8 @@ export function Who({ a, me }: { a: string; me?: string | null }) {
   const mine = !!me && a.toLowerCase() === me.toLowerCase();
   return (
     <span className="addr who">
-      <a href={`#/u/${a}`} title="Open profile">{mine ? <span className="badge">You</span> : short(a)}</a>
-      <a className="icon-btn" href={explorerAddress(a)} target="_blank" rel="noreferrer" aria-label="Open in explorer" title="Open in explorer"><ExtIcon /></a>
+      <a href={`#/u/${a}`} title={t("Open profile")}>{mine ? <span className="badge">{t("You")}</span> : short(a)}</a>
+      <a className="icon-btn" href={explorerAddress(a)} target="_blank" rel="noreferrer" aria-label={t("Open in explorer")} title={t("Open in explorer")}><ExtIcon /></a>
     </span>
   );
 }
@@ -122,7 +123,7 @@ export function Addr({ a, kind = "address", label }: { a: string; kind?: "addres
       <button
         type="button"
         className="icon-btn"
-        aria-label="Copy"
+        aria-label={t("Copy")}
         onClick={() => {
           navigator.clipboard?.writeText(a).then(() => {
             setCopied(true);
@@ -151,7 +152,7 @@ export function Modal({ open, onClose, title, children, wide, closable = true }:
       <div className={`modal${wide ? " modal-wide" : ""}`} role="dialog" aria-modal="true" aria-label={title}>
         <div className="modal-head">
           <h2>{title}</h2>
-          {closable && <button type="button" className="icon-btn close" aria-label="Close" onClick={onClose}><X /></button>}
+          {closable && <button type="button" className="icon-btn close" aria-label={t("Close")} onClick={onClose}><X /></button>}
         </div>
         {children}
       </div>
@@ -225,6 +226,7 @@ export const Icon = {
   trophy: () => <I d={<><path d="M8 4h8v6a4 4 0 0 1-8 0z" /><path d="M8 6H4.5a3.5 3.5 0 0 0 3.6 4M16 6h3.5a3.5 3.5 0 0 1-3.6 4M12 14v4M8.5 20h7" /></>} />,
   user: () => <I d={<><circle cx="12" cy="8" r="3.6" /><path d="M5 20c1.2-3.6 3.8-5.4 7-5.4s5.8 1.8 7 5.4" /></>} />,
   plus: () => <I d={<path d="M12 5v14M5 12h14" />} />,
+  globe: () => <I size={15} d={<><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" /></>} />,
   download: () => <I size={15} d={<path d="M12 4v11M7 10l5 5 5-5M5 20h14" />} />,
   star: ({ on }: { on?: boolean }) => <svg width="16" height="16" viewBox="0 0 24 24" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" /></svg>,
   starNav: () => <I d={<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" />} />,
@@ -246,8 +248,8 @@ export function StarButton({ on, onToggle, label }: { on: boolean; onToggle: () 
       type="button"
       className={`star${on ? " on" : ""}`}
       aria-pressed={on}
-      aria-label={on ? `Remove ${label} from watchlist` : `Add ${label} to watchlist`}
-      title={on ? "In your watchlist" : "Add to watchlist"}
+      aria-label={on ? t("Remove {0} from watchlist", label) : t("Add {0} to watchlist", label)}
+      title={on ? t("In your watchlist") : t("Add to watchlist")}
       onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggle(); }}
     >
       <Icon.star on={on} />

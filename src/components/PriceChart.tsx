@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { useMemo, useRef, useState } from "react";
 import { formatEther } from "viem";
 import type { Market } from "../lib/data";
@@ -10,7 +11,7 @@ const RANGES: Array<{ id: Range; label: string; secs: number; bucket: number }> 
   { id: "1h", label: "1H", secs: 3600, bucket: 60 },
   { id: "24h", label: "24H", secs: 86_400, bucket: 900 },
   { id: "7d", label: "7D", secs: 7 * 86_400, bucket: 7200 },
-  { id: "all", label: "All", secs: Infinity, bucket: 0 },
+  { id: "all", label: t("All"), secs: Infinity, bucket: 0 },
 ];
 
 const W = 760;
@@ -93,23 +94,23 @@ export default function PriceChart({ m, rows, head, headTime }: { m: Market; row
     <div className="chart">
       <div className="chart-head">
         <div>
-          <span className="chart-price">{compact(hc?.c ?? hp?.p ?? last, 4)} ETH</span>
+          <span className="chart-price">{compact(hc?.c ?? hp?.p ?? last, 4)} {t("ETH")}</span>
           <span className={`chart-delta ${delta >= 0 ? "up" : "down"}`}>{pctChange(delta)}</span>
           {(hc || hp) && <span className="chart-when">{fmtT((hc?.t ?? hp?.t)!)}</span>}
-          {hc && <div className="chart-ohlc"><span>O <b>{compact(hc.o, 3)}</b></span><span>H <b>{compact(hc.h, 3)}</b></span><span>L <b>{compact(hc.l, 3)}</b></span><span>C <b>{compact(hc.c, 3)}</b></span><span>Vol <b>{compact(hc.v, 3)} ETH</b></span></div>}
+          {hc && <div className="chart-ohlc"><span>O <b>{compact(hc.o, 3)}</b></span><span>H <b>{compact(hc.h, 3)}</b></span><span>L <b>{compact(hc.l, 3)}</b></span><span>C <b>{compact(hc.c, 3)}</b></span><span>{t("Vol ")}<b>{compact(hc.v, 3)} {t("ETH")}</b></span></div>}
         </div>
         <div className="chart-controls">
-          <div className="chips" role="group" aria-label="Chart type">
-            <button type="button" className={mode === "candles" ? "chip on" : "chip"} onClick={() => { setMode("candles"); setHover(null); }}>Candles</button>
-            <button type="button" className={mode === "line" ? "chip on" : "chip"} onClick={() => { setMode("line"); setHover(null); }}>Line</button>
+          <div className="chips" role="group" aria-label={t("Chart type")}>
+            <button type="button" className={mode === "candles" ? "chip on" : "chip"} onClick={() => { setMode("candles"); setHover(null); }}>{t("Candles")}</button>
+            <button type="button" className={mode === "line" ? "chip on" : "chip"} onClick={() => { setMode("line"); setHover(null); }}>{t("Line")}</button>
           </div>
-          <div className="chips" role="group" aria-label="Chart range">
+          <div className="chips" role="group" aria-label={t("Chart range")}>
             {RANGES.map((r) => <button key={r.id} type="button" className={range === r.id ? "chip on" : "chip"} onClick={() => { setRange(r.id); setHover(null); }}>{r.label}</button>)}
           </div>
         </div>
       </div>
       {geo && (mode === "line" ? points.length >= 2 : candles.length >= 1) ? (
-        <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="chart-svg" onPointerMove={onMove} onPointerLeave={() => setHover(null)} role="img" aria-label={`Price of ${m.symbol} in ETH`}>
+        <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className="chart-svg" onPointerMove={onMove} onPointerLeave={() => setHover(null)} role="img" aria-label={t("Price of {0} in ETH", m.symbol)}>
           {geo.ticks.map((t, i) => (
             <g key={i}>
               <line x1={PAD.l} x2={W - PAD.r} y1={geo.y(t)} y2={geo.y(t)} className="grid-line" />
@@ -151,7 +152,7 @@ export default function PriceChart({ m, rows, head, headTime }: { m: Market; row
           <text x={W - PAD.r} y={H - 6} className="axis" textAnchor="end">{fmtT(geo.t1)}</text>
         </svg>
       ) : (
-        <div className="chart-empty">No trades in this range yet.</div>
+        <div className="chart-empty">{t("No trades in this range yet.")}</div>
       )}
     </div>
   );

@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import {
   AmmoraV4LaunchCurveClient,
   DammV2Client,
@@ -49,7 +50,7 @@ async function allowance(token: Address, owner: Address, spender: Address) {
 function approveStep(token: Address, spender: Address, amount: bigint, symbol: string, unlimited: boolean): Step {
   return {
     kind: "approve",
-    label: `Allow ${symbol} spending`,
+    label: t("Allow {0} spending", symbol),
     send: (w, account) => w.writeContract({ account, chain: w.chain, address: token, abi: erc20Abi, functionName: "approve", args: [spender, unlimited ? maxUint256 : amount] }),
   };
 }
@@ -80,7 +81,7 @@ export async function planCurveTrade(params: {
   unlimitedApproval: boolean;
 }): Promise<Plan> {
   const { market: m, side, amountIn, account, slippageBps } = params;
-  if (amountIn <= 0n) throw new TradeError("Enter an amount.");
+  if (amountIn <= 0n) throw new TradeError(t("Enter an amount."));
   const client = curveClient(m);
   const blockNumber = await publicClient.getBlockNumber();
   const baseForQuote = side === "sell";
@@ -88,11 +89,11 @@ export async function planCurveTrade(params: {
     client.getStateAtBlock(blockNumber),
     client.quoteExactInputAtBlock(amountIn, baseForQuote, blockNumber),
   ]);
-  if (state.status !== 1) throw new TradeError(state.status === 2 ? "The curve is full and waiting to graduate." : "This token has graduated. It now trades in its Ammora pool.");
+  if (state.status !== 1) throw new TradeError(state.status === 2 ? t("The curve is full and waiting to graduate.") : t("This token has graduated. It now trades in its Ammora pool."));
   const fill = classifyAmmoraV4ExactInputFill(q, baseForQuote);
-  if (fill.kind === "terminal-dust") throw new TradeError("This amount is too small to fill the last step of the curve.");
-  if (fill.kind === "partial") throw new TradeError("The curve cannot fill this whole sell. Try a smaller amount.");
-  if (q.amountOut === 0n) throw new TradeError("This amount is too small to receive anything.");
+  if (fill.kind === "terminal-dust") throw new TradeError(t("This amount is too small to fill the last step of the curve."));
+  if (fill.kind === "partial") throw new TradeError(t("The curve cannot fill this whole sell. Try a smaller amount."));
+  if (q.amountOut === 0n) throw new TradeError(t("This amount is too small to receive anything."));
   const minimumOut = (q.amountOut * BigInt(10_000 - slippageBps)) / 10_000n;
   const consumed = q.amountIn - q.amountLeft;
   const quoteSide = side === "buy" ? consumed - q.fee : q.amountOut;
@@ -124,24 +125,24 @@ export async function planCurveTrade(params: {
     if (side === "buy") {
       const shortfall = amountIn > bal ? amountIn - bal : 0n;
       if (shortfall > 0n) {
-        if (shortfall > ethBal) throw new TradeError("Not enough ETH for this buy.");
+        if (shortfall > ethBal) throw new TradeError(t("Not enough ETH for this buy."));
         steps.push(wrapStep(shortfall));
       }
-    } else if (bal < amountIn) throw new TradeError(`You hold less ${m.symbol} than that.`);
+    } else if (bal < amountIn) throw new TradeError(t("You hold less {0} than that.", m.symbol));
     if (allow < amountIn) steps.push(approveStep(tokenIn, m.curve, amountIn, side === "buy" ? "WETH" : m.symbol, params.unlimitedApproval));
 
     let wethBefore = 0n;
     steps.push({
       kind: "swap",
-      label: side === "buy" ? `Buy ${m.symbol}` : `Sell ${m.symbol}`,
+      label: side === "buy" ? t("Buy {0}", m.symbol) : t("Sell {0}", m.symbol),
       send: async (w, acc) => {
         wethBefore = await balanceOf(WETH, acc);
         // Re-quote right before signing so the minimum output reflects the latest curve state.
         const fresh = await client.quoteExactInput(amountIn, baseForQuote);
         const f = classifyAmmoraV4ExactInputFill(fresh, baseForQuote);
-        if (f.kind === "terminal-dust" || f.kind === "partial") throw new TradeError("The curve moved and can no longer fill this order. Review the new quote.");
+        if (f.kind === "terminal-dust" || f.kind === "partial") throw new TradeError(t("The curve moved and can no longer fill this order. Review the new quote."));
         const minOut = (fresh.amountOut * BigInt(10_000 - slippageBps)) / 10_000n;
-        if (minOut < minimumOut) throw new TradeError("The price moved past your slippage limit. Review the new quote.");
+        if (minOut < minimumOut) throw new TradeError(t("The price moved past your slippage limit. Review the new quote."));
         const plan = await client.planSwapExactInput({
           includedAmountIn: amountIn,
           baseForQuote,
@@ -166,7 +167,7 @@ export async function planCurveTrade(params: {
         const now = await balanceOf(WETH, account);
         return now < quote.refund ? now : quote.refund;
       });
-      refundStep.label = "Unwrap the unused WETH";
+      refundStep.label = t("Unwrap the unused WETH");
       steps.push(refundStep);
     }
   }
@@ -177,7 +178,7 @@ export async function planCurveTrade(params: {
 export function migrateStep(m: Market): Step {
   return {
     kind: "migrate",
-    label: `Graduate ${m.symbol}`,
+    label: t("Graduate {0}", m.symbol),
     send: async (w, account) => {
       const client = new AmmoraV4LaunchCurveClient(publicClient, m.curve, CORE);
       const block = await publicClient.getBlockNumber();
@@ -211,13 +212,13 @@ async function poolClient(pool: Address) {
       return c;
     } catch { /* try the other factory */ }
   }
-  throw new TradeError("This pool is not from a reviewed Ammora factory, so Ondol will not trade it.");
+  throw new TradeError(t("This pool is not from a reviewed Ammora factory, so Ondol will not trade it."));
 }
 
 function poolErrorMessage(e: unknown): string {
   const msg = String((e as Error)?.message ?? e);
-  if (/PriceRangeViolation/i.test(msg)) return "The pool has no liquidity left on this side of its price range.";
-  if (/InsufficientLiquidity|ZeroLiquidity/i.test(msg)) return "The pool does not have enough liquidity for this amount.";
+  if (/PriceRangeViolation/i.test(msg)) return t("The pool has no liquidity left on this side of its price range.");
+  if (/InsufficientLiquidity|ZeroLiquidity/i.test(msg)) return t("The pool does not have enough liquidity for this amount.");
   return (e as { shortMessage?: string })?.shortMessage ?? msg.split("\n")[0]!;
 }
 
@@ -231,7 +232,7 @@ export async function planPoolTrade(params: {
   unlimitedApproval: boolean;
 }): Promise<Plan> {
   const { market: m, side, amountIn, account, slippageBps } = params;
-  if (amountIn <= 0n) throw new TradeError("Enter an amount.");
+  if (amountIn <= 0n) throw new TradeError(t("Enter an amount."));
   const pool = m.canonicalPool;
   const client = await poolClient(pool);
   const tokenIn = side === "buy" ? WETH : m.token;
@@ -265,16 +266,16 @@ export async function planPoolTrade(params: {
     if (side === "buy") {
       const shortfall = amountIn > bal ? amountIn - bal : 0n;
       if (shortfall > 0n) {
-        if (shortfall > ethBal) throw new TradeError("Not enough ETH for this buy.");
+        if (shortfall > ethBal) throw new TradeError(t("Not enough ETH for this buy."));
         steps.push(wrapStep(shortfall));
       }
-    } else if (bal < amountIn) throw new TradeError(`You hold less ${m.symbol} than that.`);
+    } else if (bal < amountIn) throw new TradeError(t("You hold less {0} than that.", m.symbol));
     if (allow < amountIn) steps.push(approveStep(tokenIn, spender, amountIn, side === "buy" ? "WETH" : m.symbol, params.unlimitedApproval));
     let wethBefore = 0n;
     const minimumOut = quote.minimumOut;
     steps.push({
       kind: "swap",
-      label: side === "buy" ? `Buy ${m.symbol}` : `Sell ${m.symbol}`,
+      label: side === "buy" ? t("Buy {0}", m.symbol) : t("Sell {0}", m.symbol),
       send: async (w, acc) => {
         wethBefore = await balanceOf(WETH, acc);
         let fresh;
@@ -283,7 +284,7 @@ export async function planPoolTrade(params: {
         } catch (e) {
           throw new TradeError(poolErrorMessage(e));
         }
-        if (fresh.quote.minimumAmountOut < minimumOut) throw new TradeError("The price moved past your slippage limit. Review the new quote.");
+        if (fresh.quote.minimumAmountOut < minimumOut) throw new TradeError(t("The price moved past your slippage limit. Review the new quote."));
         return w.sendTransaction({ account: acc, chain: w.chain, to: fresh.transaction.to, data: fresh.transaction.data, value: 0n });
       },
     });

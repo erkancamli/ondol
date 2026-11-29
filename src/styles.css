@@ -49,8 +49,8 @@
   color-scheme: light;
 }
 :root {
-  --display: "Bricolage Grotesque Variable", "Bricolage Grotesque", system-ui, sans-serif;
-  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --display: "Bricolage Grotesque Variable", "Bricolage Grotesque", system-ui, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
+  --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
   --r-sm: 8px;
   --r: 12px;
   --r-lg: 16px;
@@ -577,3 +577,9 @@ legend em, .input em { font-style: normal; font-weight: 400; color: var(--muted)
 .install-panel { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 22px 0; }
 .install-panel h2 { margin: 0 0 6px; }
 .install-panel p { margin: 0; color: var(--text-2); max-width: 62ch; }
+.lang-pick { display: flex; align-items: center; gap: 6px; color: var(--muted); margin-bottom: 10px; position: relative; }
+.lang-pick select { appearance: none; background: var(--panel); color: var(--text-2); border: 1px solid var(--line); border-radius: 9px; padding: 6px 28px 6px 10px; font: 500 13px var(--body); cursor: pointer; width: 100%; background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%); background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.lang-pick select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.lang-compact { display: none; margin: 0; }
+.lang-compact select { width: auto; }
+@media (max-width: 900px) { .lang-compact { display: flex; } }

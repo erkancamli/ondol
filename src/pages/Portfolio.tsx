@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { erc20Abi, formatUnits } from "viem";
 import { feeVault, claimableFees } from "../lib/fees";
@@ -93,9 +94,8 @@ export default function Portfolio() {
   if (!account) {
     return (
       <div className="page">
-        <Empty title="Connect a wallet to see your portfolio" action={<button type="button" className="btn btn-primary" onClick={() => openPicker(true)}>Connect wallet</button>}>
-          Your Ondol tokens, the tokens you created and the trading fees you can claim show up here.
-        </Empty>
+        <Empty title={t("Connect a wallet to see your portfolio")} action={<button type="button" className="btn btn-primary" onClick={() => openPicker(true)}>{t("Connect wallet")}</button>}>
+          {t("Your Ondol tokens, the tokens you created and the trading fees you can claim show up here.")}</Empty>
       </div>
     );
   }
@@ -105,7 +105,7 @@ export default function Portfolio() {
     const { buildClaimFeeVaultFor } = await import("@ammora-protocol/sdk");
     const tx = buildClaimFeeVaultFor(WETH, account, account);
     const steps: Step[] = [
-      { kind: "claim", label: "Claim trading fees", send: (w, acc) => w.sendTransaction({ account: acc, chain: w.chain, to: vault, data: tx.data }) },
+      { kind: "claim", label: t("Claim trading fees"), send: (w, acc) => w.sendTransaction({ account: acc, chain: w.chain, to: vault, data: tx.data }) },
     ];
     let before = 0n;
     steps[0]!.after = async () => { /* noop: balance read below */ };
@@ -114,52 +114,52 @@ export default function Portfolio() {
       const now = await publicClient.readContract({ address: WETH, abi: erc20Abi, functionName: "balanceOf", args: [account] });
       return now > before ? now - before : 0n;
     }));
-    await start("Claim trading fees", steps, { onDone: () => { setTick((t) => t + 1); return <p>Your fees are in your wallet as ETH.</p>; } });
+    await start(t("Claim trading fees"), steps, { onDone: () => { setTick((t) => t + 1); return <p>{t("Your fees are in your wallet as ETH.")}</p>; } });
   };
 
-  const unwrapAll = () => start("Unwrap WETH", [unwrapStep(async () => publicClient.readContract({ address: WETH, abi: erc20Abi, functionName: "balanceOf", args: [account] }))], { onDone: () => { setTick((t) => t + 1); } });
+  const unwrapAll = () => start(t("Unwrap WETH"), [unwrapStep(async () => publicClient.readContract({ address: WETH, abi: erc20Abi, functionName: "balanceOf", args: [account] }))], { onDone: () => { setTick((t) => t + 1); } });
 
   return (
     <div className="page portfolio">
-      <div className="page-head"><div><h1>Portfolio</h1><p>Your Ondol tokens, what they cost you, the fees your launches earned and wrapped ETH waiting to come back.</p></div><div className="ph-actions"><a className="btn btn-ghost btn-sm" href={href.watchlist}>Watchlist</a><a className="btn btn-ghost btn-sm" href={href.user(account)}>Public profile</a></div></div>
+      <div className="page-head"><div><h1>{t("Portfolio")}</h1><p>{t("Your Ondol tokens, what they cost you, the fees your launches earned and wrapped ETH waiting to come back.")}</p></div><div className="ph-actions"><a className="btn btn-ghost btn-sm" href={href.watchlist}>{t("Watchlist")}</a><a className="btn btn-ghost btn-sm" href={href.user(account)}>{t("Public profile")}</a></div></div>
       <div className="pf-top">
         <div className="panel pf-card">
-          <span className="stat-label">Ondol tokens, estimated value</span>
+          <span className="stat-label">{t("Ondol tokens, estimated value")}</span>
           <span className="pf-big">{bals ? eth(total, 5) : <Spinner small />}</span>
-          {bals && <span className="muted">{holdings.length === 1 ? "1 token held" : `${holdings.length} tokens held`}</span>}
+          {bals && <span className="muted">{holdings.length === 1 ? t("1 token held") : t("{0} tokens held", holdings.length)}</span>}
         </div>
         <div className="panel pf-card">
-          <span className="stat-label">Profit and loss on Ondol trades</span>
+          <span className="stat-label">{t("Profit and loss on Ondol trades")}</span>
           <span className={`pf-big ${totalPnl > 0 ? "up" : totalPnl < 0 ? "down" : ""}`}>{bals ? `${totalPnl > 0 ? "+" : ""}${eth(totalPnl, 5)}` : <Spinner small />}</span>
-          <span className="muted">Realized and open, from your curve and pool trades</span>
+          <span className="muted">{t("Realized and open, from your curve and pool trades")}</span>
         </div>
         <div className="panel pf-card">
-          <span className="stat-label">Trading fees to claim</span>
+          <span className="stat-label">{t("Trading fees to claim")}</span>
           <span className="pf-big">{fees === null ? <Spinner small /> : eth(Number(fees) / 1e18, 6)}</span>
-          <button type="button" className="btn btn-primary btn-sm" disabled={!fees} onClick={() => void claim()}>Claim as ETH</button>
+          <button type="button" className="btn btn-primary btn-sm" disabled={!fees} onClick={() => void claim()}>{t("Claim as ETH")}</button>
         </div>
         <div className="panel pf-card">
-          <span className="stat-label">Wrapped ETH</span>
+          <span className="stat-label">{t("Wrapped ETH")}</span>
           <span className="pf-big">{weth === null ? <Spinner small /> : eth(Number(weth) / 1e18, 6)}</span>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={!weth} onClick={() => void unwrapAll()}>Unwrap to ETH</button>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!weth} onClick={() => void unwrapAll()}>{t("Unwrap to ETH")}</button>
         </div>
       </div>
 
       <section>
-        <h2 className="section-title">Holdings</h2>
+        <h2 className="section-title">{t("Holdings")}</h2>
         {!bals ? <div className="center pad"><Spinner /></div> : holdings.length === 0 ? (
-          <Empty title="You do not hold any Ondol tokens yet" action={<a className="btn btn-primary" href={href.explore}>Explore tokens</a>} />
+          <Empty title={t("You do not hold any Ondol tokens yet")} action={<a className="btn btn-primary" href={href.explore}>{t("Explore tokens")}</a>} />
         ) : (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th>Token</th><th>Amount</th><th>Value</th><th>Cost</th><th>Open P&amp;L</th><th>Progress</th></tr></thead>
+              <thead><tr><th>{t("Token")}</th><th>{t("Amount")}</th><th>{t("Value")}</th><th>{t("Cost")}</th><th>{t("Open P&L")}</th><th>{t("Progress")}</th></tr></thead>
               <tbody>
                 {holdings.map(({ m, amount, value, costHeld, unreal }) => (
                   <tr key={m.key}>
                     <td><a className="cell-token" href={href.token(m.token)}><TokenAvatar seed={m.token} image={m.meta.image} symbol={m.symbol} size={28} /> <span>{m.name}</span> <span className="muted">{m.symbol}</span></a></td>
                     <td>{compact(Number(formatUnits(amount, m.decimals)))}</td>
                     <td>{eth(value, 5)}</td>
-                    <td>{costHeld == null ? <span className="muted">Received</span> : eth(costHeld, 5)}</td>
+                    <td>{costHeld == null ? <span className="muted">{t("Received")}</span> : eth(costHeld, 5)}</td>
                     <td className={unreal == null ? "muted" : unreal >= 0 ? "up" : "down"}>{unreal == null ? "–" : `${unreal >= 0 ? "+" : ""}${eth(unreal, 5)}${costHeld ? ` (${((unreal / costHeld) * 100).toFixed(1)}%)` : ""}`}</td>
                     <td><Tiles value={m.progress} graduated={m.status >= 2} size="sm" count={10} /></td>
                   </tr>
@@ -171,9 +171,9 @@ export default function Portfolio() {
       </section>
 
       <section>
-        <h2 className="section-title">Created by you</h2>
+        <h2 className="section-title">{t("Created by you")}</h2>
         {mine.length === 0 ? (
-          <Empty title="You have not launched a token yet" action={<a className="btn btn-primary" href={href.create}>Create a token</a>} />
+          <Empty title={t("You have not launched a token yet")} action={<a className="btn btn-primary" href={href.create}>{t("Create a token")}</a>} />
         ) : (
           <div className="grid">{mine.map((m: Market) => <TokenCard key={m.key} m={m} />)}</div>
         )}

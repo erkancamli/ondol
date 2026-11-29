@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { useEffect, useRef, useState } from "react";
 import { formatEther } from "viem";
 import type { Market } from "../lib/data";
@@ -107,7 +108,7 @@ async function draw(canvas: HTMLCanvasElement, m: Market, useImage: boolean): Pr
   ctx.fillText(fit(ctx, m.name, 880), 236, 160);
   ctx.fillStyle = C.muted;
   ctx.font = `500 30px ${BODY}`;
-  const status = m.status === 3 ? "Graduated" : m.status === 2 ? "Ready to graduate" : "On the bonding curve";
+  const status = m.status === 3 ? t("Graduated") : m.status === 2 ? t("Ready to graduate") : t("On the bonding curve");
   ctx.fillText(`$${m.symbol}`, 238, 208);
   const symW = ctx.measureText(`$${m.symbol}`).width;
   ctx.font = `600 20px ${BODY}`;
@@ -120,10 +121,10 @@ async function draw(canvas: HTMLCanvasElement, m: Market, useImage: boolean): Pr
 
   // stats
   const stats: Array<[string, string, string?]> = [
-    ["Price", eth(m.price, 4)],
-    ["Market cap", m.mcap >= 1000 ? `${compact(m.mcap)} ETH` : eth(m.mcap, 3)],
+    [t("Price"), eth(m.price, 4)],
+    [t("Market cap"), m.mcap >= 1000 ? `${compact(m.mcap)} ETH` : eth(m.mcap, 3)],
     ["24h change", pctChange(m.change24h), m.change24h == null ? C.text : m.change24h >= 0 ? C.accent : C.red],
-    ["Holders", compact(m.holders)],
+    [t("Holders"), compact(m.holders)],
   ];
   const sx = 72, sy = 290, sw = 252, sh = 128, gap = 16;
   stats.forEach(([label, value, color], i) => {
@@ -168,7 +169,7 @@ async function draw(canvas: HTMLCanvasElement, m: Market, useImage: boolean): Pr
   ctx.fillText("ondol.fun", 126, 587);
   ctx.fillStyle = C.muted;
   ctx.font = `500 20px ${BODY}`;
-  const right = "Launch and trade on GIWA with Ammora";
+  const right = t("Launch and trade on GIWA with Ammora");
   ctx.fillText(right, W - 72 - ctx.measureText(right).width, 585);
 
   try { canvas.toDataURL(); return true; } catch { return false; }
@@ -202,19 +203,19 @@ export default function ShareCard({ m, open, onClose }: { m: Market; open: boole
       flash("image");
     } catch { flash("fail"); }
   };
-  const text = encodeURIComponent(`${m.name} ($${m.symbol}) on Ondol, the GIWA launchpad built on @AmmoraHQ`);
+  const text = encodeURIComponent(t("{0} (${1}) on Ondol, the GIWA launchpad built on @AmmoraHQ", m.name, m.symbol));
 
   return (
-    <Modal open={open} onClose={onClose} title={`Share ${m.symbol}`} wide>
+    <Modal open={open} onClose={onClose} title={t("Share {0}", m.symbol)} wide>
       <canvas ref={ref} hidden />
-      <div className="share-preview">{url ? <img src={url} alt={`Share card for ${m.name}`} /> : <div className="center pad"><Spinner /></div>}</div>
+      <div className="share-preview">{url ? <img src={url} alt={t("Share card for {0}", m.name)} /> : <div className="center pad"><Spinner /></div>}</div>
       <div className="share-actions">
-        <a className={`btn btn-primary${url ? "" : " disabled"}`} href={url ?? undefined} download={`ondol-${m.symbol.toLowerCase()}.png`} aria-disabled={!url}>Download image</a>
-        {"ClipboardItem" in window && <button type="button" className="btn btn-ghost" onClick={() => void copyImage()} disabled={!url}>{copied === "image" ? "Image copied" : copied === "fail" ? "Copy not allowed here" : "Copy image"}</button>}
-        <button type="button" className="btn btn-ghost" onClick={() => { navigator.clipboard?.writeText(link).then(() => flash("link")).catch(() => {}); }}>{copied === "link" ? "Link copied" : "Copy link"}</button>
-        <a className="btn btn-ghost" href={`https://x.com/intent/post?text=${text}&url=${encodeURIComponent(link)}`} target="_blank" rel="noopener noreferrer">Post on X</a>
+        <a className={`btn btn-primary${url ? "" : " disabled"}`} href={url ?? undefined} download={`ondol-${m.symbol.toLowerCase()}.png`} aria-disabled={!url}>{t("Download image")}</a>
+        {"ClipboardItem" in window && <button type="button" className="btn btn-ghost" onClick={() => void copyImage()} disabled={!url}>{copied === "image" ? t("Image copied") : copied === "fail" ? t("Copy not allowed here") : t("Copy image")}</button>}
+        <button type="button" className="btn btn-ghost" onClick={() => { navigator.clipboard?.writeText(link).then(() => flash("link")).catch(() => {}); }}>{copied === "link" ? t("Link copied") : t("Copy link")}</button>
+        <a className="btn btn-ghost" href={`https://x.com/intent/post?text=${text}&url=${encodeURIComponent(link)}`} target="_blank" rel="noopener noreferrer">{t("Post on X")}</a>
       </div>
-      <p className="fine">Download or copy the image first, then attach it to your post. X shows the link preview on its own.</p>
+      <p className="fine">{t("Download or copy the image first, then attach it to your post. X shows the link preview on its own.")}</p>
     </Modal>
   );
 }

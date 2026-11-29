@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { useEffect, useMemo, useState } from "react";
 import type { Address } from "viem";
 import { useWallet } from "../lib/wallet";
@@ -11,15 +12,15 @@ import { compact, eth } from "../lib/format";
 import { href, navigate } from "../lib/router";
 import { ExtLink, Spinner, Tiles, TokenAvatar } from "../ui";
 import { wrapStep, type Step } from "../lib/steps";
-import { erc20Abi } from "viem";
+import { erc20Abi, formatUnits } from "viem";
 import { WETH } from "../lib/constants";
 import { expectedFirstBuy, FIRST_BUY_EXECUTOR, planFirstBuy, sendPlanned, wethState } from "../lib/firstbuy";
-import { parseAmount } from "../lib/format";
+import { parseAmount, trimDecimal } from "../lib/format";
 
 const SIZES = [
-  { id: "s", label: "Small", target: 5n * 10n ** 16n, note: "Graduates fast. Good for a test or a small community." },
-  { id: "m", label: "Medium", target: 25n * 10n ** 16n, note: "A balanced curve for most launches." },
-  { id: "l", label: "Large", target: 10n ** 18n, note: "Needs more buyers before it graduates." },
+  { id: "s", label: t("Small"), target: 5n * 10n ** 16n, note: t("Graduates fast. Good for a test or a small community.") },
+  { id: "m", label: t("Medium"), target: 25n * 10n ** 16n, note: t("A balanced curve for most launches.") },
+  { id: "l", label: t("Large"), target: 10n ** 18n, note: t("Needs more buyers before it graduates.") },
 ] as const;
 const SALE_TOKENS = 800_000_000n;
 const DRAFT = "ondol.draft";
@@ -67,17 +68,17 @@ export default function Create() {
 
   const errors = {
     name: !f.name.trim() ? "Give your token a name." : f.name.trim().length > 32 ? "Keep the name under 32 characters." : null,
-    symbol: !f.symbol.trim() ? "Pick a ticker." : !/^[A-Z0-9]{2,10}$/.test(f.symbol) ? "Use 2 to 10 capital letters or digits." : null,
-    description: f.description.length > 280 ? "Keep the description under 280 characters." : null,
-    website: httpsOk(f.website) ? null : "Use a full https:// link.",
-    x: httpsOk(f.x) ? null : "Use a full https:// link.",
-    telegram: httpsOk(f.telegram) ? null : "Use a full https:// link.",
+    symbol: !f.symbol.trim() ? t("Pick a ticker.") : !/^[A-Z0-9]{2,10}$/.test(f.symbol) ? t("Use 2 to 10 capital letters or digits.") : null,
+    description: f.description.length > 280 ? t("Keep the description under 280 characters.") : null,
+    website: httpsOk(f.website) ? null : t("Use a full https:// link."),
+    x: httpsOk(f.x) ? null : t("Use a full https:// link."),
+    telegram: httpsOk(f.telegram) ? null : t("Use a full https:// link."),
   };
   const buyRaw = buy.trim() ? parseAmount(buy, 18) : 0n;
   const firstBuy = econ && buyRaw && buyRaw > 0n ? expectedFirstBuy(econ, buyRaw) : null;
-  const buyErr = buy.trim() && buyRaw === null ? "Enter an amount like 0.005."
-    : firstBuy?.capped ? "That is more than the whole curve sells. Pick a smaller amount."
-    : buyRaw && bal !== null && buyRaw + 3n * 10n ** 14n > bal ? "Not enough ETH for this buy plus gas."
+  const buyErr = buy.trim() && buyRaw === null ? t("Enter an amount like 0.005.")
+    : firstBuy?.capped ? t("That is more than the whole curve sells. Pick a smaller amount.")
+    : buyRaw && bal !== null && buyRaw + 3n * 10n ** 14n > bal ? t("Not enough ETH for this buy plus gas.")
     : null;
   const valid = Object.values(errors).every((e) => !e) && !!econ && !buyErr;
   const metadataURI = buildMetadataURI({
@@ -88,8 +89,8 @@ export default function Create() {
   const onImage = async (file: File | undefined) => {
     setImgErr(null);
     if (!file) return;
-    if (!/^image\/(png|jpe?g|webp|gif)$/.test(file.type)) { setImgErr("Use a PNG, JPG, WebP or GIF image."); return; }
-    try { set("image", await shrinkImage(file)); } catch { setImgErr("Could not read that image. Try another file."); }
+    if (!/^image\/(png|jpe?g|webp|gif)$/.test(file.type)) { setImgErr(t("Use a PNG, JPG, WebP or GIF image.")); return; }
+    try { set("image", await shrinkImage(file)); } catch { setImgErr(t("Could not read that image. Try another file.")); }
   };
 
   const launch = async () => {
@@ -112,13 +113,13 @@ export default function Create() {
       if (w.allowance < buyRaw) {
         steps.push({
           kind: "approve",
-          label: `Let Ammora's launch contract use ${eth(Number(buyRaw) / 1e18, 4)} WETH`,
+          label: t("Let Ammora's launch contract use {0} WETH", trimDecimal(formatUnits(buyRaw, 18), 6)),
           send: (wc, acc) => wc.writeContract({ account: acc, chain: wc.chain, address: WETH, abi: erc20Abi, functionName: "approve", args: [FIRST_BUY_EXECUTOR, buyRaw] }),
         });
       }
       steps.push({
         kind: "create",
-        label: `Create ${f.symbol} and buy the first ${compact(Number(exp.base) / 10 ** e2.decimals)} tokens`,
+        label: t("Create {0} and buy the first {1} tokens", f.symbol, compact(Number(exp.base) / 10 ** e2.decimals)),
         send: async (wc, acc) => sendPlanned(wc as never, acc, await planFirstBuy(acc, e2, { name: f.name.trim(), symbol: f.symbol, metadataURI }, buyRaw, minOut)),
       });
     } else {
@@ -133,11 +134,11 @@ export default function Create() {
       setChecking(false);
       steps.push({
         kind: "create",
-        label: `Create ${f.symbol} and its bonding curve`,
+        label: t("Create {0} and its bonding curve", f.symbol),
         send: (w, acc) => w.sendTransaction({ account: acc, chain: w.chain, to: tx.to, data: tx.data, value: tx.value }),
       });
     }
-    const ok = await start(`Launch ${f.symbol}`, steps, {
+    const ok = await start(t("Launch {0}", f.symbol), steps, {
       onDone: async (receipts) => {
         const receipt = receipts[receipts.length - 1];
         const r = parseLaunchReceipt(receipt!);
@@ -145,8 +146,8 @@ export default function Create() {
         await addLocalLaunch(r.curve, r.token, account, Number(receipt!.blockNumber), receipt!.transactionHash, r.configId.toString(), metadataURI);
         return (
           <div>
-            <p>{f.name} is live on its bonding curve.{buyRaw ? " Your first buy went through in the same transaction." : ""}</p>
-            <p className="muted">Share it so the first buyers can find it.</p>
+            <p>{t("{0} is live on its bonding curve.", f.name)}{buyRaw ? t(" Your first buy went through in the same transaction.") : ""}</p>
+            <p className="muted">{t("Share it so the first buyers can find it.")}</p>
           </div>
         );
       },
@@ -164,58 +165,57 @@ export default function Create() {
   return (
     <div className="page create">
       <div className="page-head"><div>
-        <h1>Create a token</h1>
-        <p>One transaction sets up your token, its supply and its bonding curve on GIWA. No creation fee, only gas.</p>
+        <h1>{t("Create a token")}</h1>
+        <p>{t("One transaction sets up your token, its supply and its bonding curve on GIWA. No creation fee, only gas.")}</p>
       </div></div>
       <div className="create-grid">
         <form className="create-form" onSubmit={(e) => { e.preventDefault(); void launch(); }} noValidate>
           <fieldset className="panel">
-            <legend><span className="stepn">1</span>Your token</legend>
+            <legend><span className="stepn">1</span>{t("Your token")}</legend>
             <div className="two">
               <label className="input">
-                <span>Name</span>
-                <input value={f.name} maxLength={32} onChange={(e) => set("name", e.target.value)} onBlur={() => setTouched((t) => ({ ...t, name: true }))} placeholder="Roof Tile" />
+                <span>{t("Name")}</span>
+                <input value={f.name} maxLength={32} onChange={(e) => set("name", e.target.value)} onBlur={() => setTouched((t) => ({ ...t, name: true }))} placeholder={t("Roof Tile")} />
                 {err("name")}
               </label>
               <label className="input">
-                <span>Ticker</span>
+                <span>{t("Ticker")}</span>
                 <input value={f.symbol} maxLength={10} onChange={(e) => set("symbol", e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, ""))} onBlur={() => setTouched((t) => ({ ...t, symbol: true }))} placeholder="TILE" />
                 {err("symbol")}
               </label>
             </div>
             <label className="input">
-              <span>Description <em>optional</em></span>
-              <textarea rows={3} value={f.description} maxLength={280} onChange={(e) => set("description", e.target.value)} onBlur={() => setTouched((t) => ({ ...t, description: true }))} placeholder="What is this token for?" />
+              <span>{t("Description ")}<em>{t("optional")}</em></span>
+              <textarea rows={3} value={f.description} maxLength={280} onChange={(e) => set("description", e.target.value)} onBlur={() => setTouched((t) => ({ ...t, description: true }))} placeholder={t("What is this token for?")} />
               <span className="count">{f.description.length}/280</span>
               {err("description")}
             </label>
             <div className="input">
-              <span>Image <em>optional</em></span>
+              <span>{t("Image ")}<em>{t("optional")}</em></span>
               <div className="img-pick">
                 <TokenAvatar seed={f.symbol || "ondol"} image={f.image || undefined} symbol={f.symbol} size={56} />
                 <label className="btn btn-ghost btn-sm">
-                  Upload image
-                  <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => void onImage(e.target.files?.[0])} />
+                  {t("Upload image")}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" hidden onChange={(e) => void onImage(e.target.files?.[0])} />
                 </label>
-                {f.image && <button type="button" className="link-btn" onClick={() => set("image", "")}>Remove</button>}
+                {f.image && <button type="button" className="link-btn" onClick={() => set("image", "")}>{t("Remove")}</button>}
               </div>
-              <span className="hint">Ondol shrinks it to 128 pixels and stores it with the token on chain, so it never disappears.</span>
+              <span className="hint">{t("Ondol shrinks it to 128 pixels and stores it with the token on chain, so it never disappears.")}</span>
               {imgErr && <span className="field-err">{imgErr}</span>}
             </div>
           </fieldset>
 
           <fieldset className="panel">
-            <legend><span className="stepn">2</span>Links <em>optional</em></legend>
-            <label className="input"><span>Website</span><input value={f.website} onChange={(e) => set("website", e.target.value.trim())} onBlur={() => setTouched((t) => ({ ...t, website: true }))} placeholder="https://" />{err("website")}</label>
+            <legend><span className="stepn">2</span>{t("Links ")}<em>{t("optional")}</em></legend>
+            <label className="input"><span>{t("Website")}</span><input value={f.website} onChange={(e) => set("website", e.target.value.trim())} onBlur={() => setTouched((t) => ({ ...t, website: true }))} placeholder="https://" />{err("website")}</label>
             <div className="two">
               <label className="input"><span>X</span><input value={f.x} onChange={(e) => set("x", e.target.value.trim())} onBlur={() => setTouched((t) => ({ ...t, x: true }))} placeholder="https://x.com/…" />{err("x")}</label>
-              <label className="input"><span>Telegram</span><input value={f.telegram} onChange={(e) => set("telegram", e.target.value.trim())} onBlur={() => setTouched((t) => ({ ...t, telegram: true }))} placeholder="https://t.me/…" />{err("telegram")}</label>
+              <label className="input"><span>{t("Telegram")}</span><input value={f.telegram} onChange={(e) => set("telegram", e.target.value.trim())} onBlur={() => setTouched((t) => ({ ...t, telegram: true }))} placeholder="https://t.me/…" />{err("telegram")}</label>
             </div>
           </fieldset>
 
           <fieldset className="panel">
-            <legend><span className="stepn">3</span>Graduation target</legend>
-            <p className="hint">How much ETH buyers put into the curve before your token moves into its Ammora pool.</p>
+            <legend><span className="stepn">3</span>{t("Graduation target")}</legend>
+            <p className="hint">{t("How much ETH buyers put into the curve before your token moves into its Ammora pool.")}</p>
             <div className="sizes" role="radiogroup">
               {SIZES.map((s) => {
                 const e = template ? safeEcon(template, account, s.target) : null;
@@ -224,7 +224,7 @@ export default function Create() {
                     <input type="radio" name="size" checked={f.size === s.id} onChange={() => set("size", s.id)} />
                     <span className="size-top"><strong>{s.label}</strong><span>{eth(Number(s.target) / 1e18, 2)}</span></span>
                     <span className="size-note">{s.note}</span>
-                    {e && <span className="size-mc">Market cap {eth(e.startMcap, 3)} at launch, {eth(e.graduationMcap, 3)} at graduation</span>}
+                    {e && <span className="size-mc">{t("Market cap {0} at launch, {1} at graduation", eth(e.startMcap, 3), eth(e.graduationMcap, 3))}</span>}
                   </label>
                 );
               })}
@@ -232,75 +232,75 @@ export default function Create() {
           </fieldset>
 
           <fieldset className="panel">
-            <legend><span className="stepn">4</span>Your first buy <em>optional</em></legend>
-            <p className="hint">Buy your own token in the same transaction that creates it. Nobody can buy before you, so bots cannot jump ahead of the first price.</p>
+            <legend><span className="stepn">4</span>{t("Your first buy ")}<em>{t("optional")}</em></legend>
+            <p className="hint">{t("Buy your own token in the same transaction that creates it. Nobody can buy before you, so bots cannot jump ahead of the first price.")}</p>
             <div className="fb-row">
               <label className="input amount fb-input">
-                <span className="sr-only">ETH to spend on your first buy</span>
-                <input inputMode="decimal" value={buy} onChange={(e) => setBuy(e.target.value.replace(",", "."))} placeholder="0.0" aria-label="First buy in ETH" />
-                <span className="unit">ETH</span>
+                <span className="sr-only">{t("ETH to spend on your first buy")}</span>
+                <input inputMode="decimal" value={buy} onChange={(e) => setBuy(e.target.value.replace(",", "."))} placeholder="0.0" aria-label={t("First buy in ETH")} />
+                <span className="unit">{t("ETH")}</span>
               </label>
               <div className="chips">
                 {FIRST_BUY_CHIPS.map((c) => <button key={c} type="button" className={`chip${buy === c ? " on" : ""}`} onClick={() => setBuy(buy === c ? "" : c)}>{c}</button>)}
-                {buy && <button type="button" className="link-btn" onClick={() => setBuy("")}>Skip</button>}
+                {buy && <button type="button" className="link-btn" onClick={() => setBuy("")}>{t("Skip")}</button>}
               </div>
             </div>
             {buyErr ? <span className="field-err">{buyErr}</span> : firstBuy && econ ? (
-              <p className="fb-out">You get about <b>{compact(Number(firstBuy.base) / 10 ** econ.decimals)} {f.symbol || "tokens"}</b>, {firstBuy.sharePct.toFixed(2)}% of the supply. The {(econ.tradingFeeBps / 100).toFixed(2)}% curve fee applies. Your wallet asks for up to three signatures: wrap ETH, allow the launch contract to use it, then launch.</p>
-            ) : <p className="fine">Leave this empty to launch without buying.</p>}
+              <p className="fb-out">{t("You get about {0} {1}, {2}% of the supply.", compact(Number(firstBuy.base) / 10 ** econ.decimals), f.symbol || t("tokens"), firstBuy.sharePct.toFixed(2))} {t("The {0}% curve fee applies. Your wallet asks for up to three signatures: wrap ETH, allow the launch contract to use it, then launch.", (econ.tradingFeeBps / 100).toFixed(2))}</p>
+            ) : <p className="fine">{t("Leave this empty to launch without buying.")}</p>}
           </fieldset>
 
-          {tplErr && <p className="error-text">Could not load the launch template from GIWA: {tplErr}</p>}
+          {tplErr && <p className="error-text">{t("Could not load the launch template from GIWA: ")}{tplErr}</p>}
           {simErr && <p className="error-text" role="alert">{simErr}</p>}
           <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={checking || !template}>
-            {checking ? <><Spinner small /> Checking</> : !account ? "Connect wallet to launch" : wrongChain ? "Switch to GIWA Sepolia" : buyRaw ? `Launch and buy ${f.symbol || "token"}` : `Launch ${f.symbol || "token"}`}
+            {checking ? <><Spinner small /> {t("Checking")}</> : !account ? t("Connect wallet to launch") : wrongChain ? t("Switch to GIWA Sepolia") : buyRaw ? t("Launch and buy {0}", f.symbol || "token") : t("Launch {0}", f.symbol || "token")}
           </button>
           {account && bal !== null && bal < 3n * 10n ** 14n && (
-            <p className="fine">You need a little GIWA Sepolia ETH for gas. Get some from the <ExtLink href={FAUCETS[0]!.url}>Nodit faucet</ExtLink> or the <ExtLink href={FAUCETS[1]!.url}>Alchemy faucet</ExtLink>.</p>
+            <p className="fine">{t("You need a little GIWA Sepolia ETH for gas. Get some from the ")}<ExtLink href={FAUCETS[0]!.url}>{t("Nodit faucet")}</ExtLink> {t("or the ")}<ExtLink href={FAUCETS[1]!.url}>{t("Alchemy faucet")}</ExtLink>.</p>
           )}
         </form>
 
         <aside className="create-side">
           <div className="panel preview">
-            <h2>Preview</h2>
+            <h2>{t("Preview")}</h2>
             <div className="card token-card static">
               <div className="tc-top">
                 <TokenAvatar seed={f.symbol || "ondol"} image={f.image || undefined} symbol={f.symbol} />
                 <div className="tc-id">
-                  <strong className="tc-name">{f.name || "Token name"}</strong>
+                  <strong className="tc-name">{f.name || t("Token name")}</strong>
                   <span className="tc-sym">{f.symbol || "TICKER"}</span>
                 </div>
-                <span className="badge">New</span>
+                <span className="badge">{t("New")}</span>
               </div>
               {f.description && <p className="tc-desc">{f.description}</p>}
               <dl className="tc-nums">
-                <div><dt>Market cap</dt><dd>{econ ? eth(econ.startMcap, 4) : "–"}</dd></div>
-                <div><dt>Target</dt><dd>{eth(Number(size.target) / 1e18, 2)}</dd></div>
+                <div><dt>{t("Market cap")}</dt><dd>{econ ? eth(econ.startMcap, 4) : "–"}</dd></div>
+                <div><dt>{t("Target")}</dt><dd>{eth(Number(size.target) / 1e18, 2)}</dd></div>
               </dl>
               <div className="tc-progress"><Tiles value={0} /><span>0%</span></div>
             </div>
           </div>
 
           <div className="panel facts">
-            <h2>What you are launching</h2>
+            <h2>{t("What you are launching")}</h2>
             {econ ? (
               <dl className="details">
-                <div><dt>Total supply</dt><dd>{compact(Number(econ.totalSupply) / 10 ** econ.decimals)}</dd></div>
-                <div><dt>Sold on the curve</dt><dd>{compact(Number(econ.saleSupply) / 10 ** econ.decimals)} ({pct(econ.saleSupply, econ.totalSupply)})</dd></div>
-                <div><dt>Seeded into the pool</dt><dd>{compact(Number(econ.poolSupply) / 10 ** econ.decimals)} ({pct(econ.poolSupply, econ.totalSupply)})</dd></div>
-                <div><dt>Team allocation</dt><dd>None</dd></div>
-                <div><dt>Trading fee on the curve</dt><dd>{(econ.tradingFeeBps / 100).toFixed(2)}%</dd></div>
-                <div><dt>Your share of that fee</dt><dd>{creatorPct.toFixed(0)}%{PLATFORM_PARTNER ? "" : " (creator and partner shares)"}</dd></div>
-                <div><dt>Pool fee after graduation</dt><dd>{(econ.postGraduationFeeBps / 100).toFixed(2)}%</dd></div>
-                <div><dt>Creation fee</dt><dd>None, gas only</dd></div>
+                <div><dt>{t("Total supply")}</dt><dd>{compact(Number(econ.totalSupply) / 10 ** econ.decimals)}</dd></div>
+                <div><dt>{t("Sold on the curve")}</dt><dd>{compact(Number(econ.saleSupply) / 10 ** econ.decimals)} ({pct(econ.saleSupply, econ.totalSupply)})</dd></div>
+                <div><dt>{t("Seeded into the pool")}</dt><dd>{compact(Number(econ.poolSupply) / 10 ** econ.decimals)} ({pct(econ.poolSupply, econ.totalSupply)})</dd></div>
+                <div><dt>{t("Team allocation")}</dt><dd>{t("None")}</dd></div>
+                <div><dt>{t("Trading fee on the curve")}</dt><dd>{(econ.tradingFeeBps / 100).toFixed(2)}%</dd></div>
+                <div><dt>{t("Your share of that fee")}</dt><dd>{creatorPct.toFixed(0)}%{PLATFORM_PARTNER ? "" : t(" (creator and partner shares)")}</dd></div>
+                <div><dt>{t("Pool fee after graduation")}</dt><dd>{(econ.postGraduationFeeBps / 100).toFixed(2)}%</dd></div>
+                <div><dt>{t("Creation fee")}</dt><dd>{t("None, gas only")}</dd></div>
               </dl>
             ) : <div className="center"><Spinner /></div>}
             <ol className="flow">
-              <li>Your wallet signs one transaction. It registers your launch settings and creates the token and its curve.</li>
-              <li>Anyone can buy and sell on the curve right away. The price rises as ETH comes in.</li>
-              <li>At {eth(Number(size.target) / 1e18, 2)} the curve graduates: its ETH and the reserved tokens form an Ammora pool and that liquidity is locked.</li>
+              <li>{t("Your wallet signs one transaction. It registers your launch settings and creates the token and its curve.")}</li>
+              <li>{t("Anyone can buy and sell on the curve right away. The price rises as ETH comes in.")}</li>
+              <li>{t("At {0} the curve graduates: its ETH and the reserved tokens form an Ammora pool and that liquidity is locked.", eth(Number(size.target) / 1e18, 2))}</li>
             </ol>
-            <p className="fine">Fees settle in the Ammora fee vault. Claim yours any time from your portfolio. Ammora keeps {protocolPct}% of trading fees.</p>
+            <p className="fine">{t("Fees settle in the Ammora fee vault. Claim yours any time from your portfolio. Ammora keeps {0}% of trading fees.", protocolPct)}</p>
           </div>
         </aside>
       </div>

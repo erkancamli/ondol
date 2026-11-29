@@ -1,3 +1,4 @@
+import { t } from "../lib/i18n";
 import { useMemo, useState } from "react";
 import { useData } from "../lib/data";
 import { useWatchlist } from "../lib/prefs";
@@ -17,14 +18,13 @@ export default function Watchlist() {
     <div className="page">
       <div className="page-head">
         <div>
-          <h1>Watchlist</h1>
-          <p>Tokens you starred. The list stays in this browser; nothing is sent anywhere.</p>
+          <h1>{t("Watchlist")}</h1>
+          <p>{t("Tokens you starred. The list stays in this browser; nothing is sent anywhere.")}</p>
         </div>
       </div>
       {!ready ? <div className="card skeleton" /> : items.length === 0 ? (
-        <Empty title="Your watchlist is empty" action={<a className="btn btn-primary" href={href.explore}>Explore tokens</a>}>
-          Tap the star on any token to keep an eye on it here.
-        </Empty>
+        <Empty title={t("Your watchlist is empty")} action={<a className="btn btn-primary" href={href.explore}>{t("Explore tokens")}</a>}>
+          {t("Tap the star on any token to keep an eye on it here.")}</Empty>
       ) : <MarketTable list={items} sort={sort} setSort={setSort} />}
     </div>
   );

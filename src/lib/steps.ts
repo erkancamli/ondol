@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { encodeFunctionData, type Address, type Hex, type WalletClient } from "viem";
 import { publicClient } from "./chain";
 import { WETH } from "./constants";
@@ -24,10 +25,10 @@ export const wethAbi = [
 export function unwrapStep(getAmount: () => Promise<bigint>): Step {
   return {
     kind: "unwrap",
-    label: "Unwrap WETH to ETH",
+    label: t("Unwrap WETH to ETH"),
     send: async (w, account) => {
       const amount = await getAmount();
-      if (amount <= 0n) throw new TradeError("Nothing to unwrap.");
+      if (amount <= 0n) throw new TradeError(t("Nothing to unwrap."));
       return w.writeContract({ account, chain: w.chain, address: WETH, abi: wethAbi, functionName: "withdraw", args: [amount] });
     },
   };
@@ -36,7 +37,7 @@ export function unwrapStep(getAmount: () => Promise<bigint>): Step {
 export function wrapStep(amount: bigint): Step {
   return {
     kind: "wrap",
-    label: "Wrap ETH to WETH",
+    label: t("Wrap ETH to WETH"),
     send: (w, account) => w.sendTransaction({ account, chain: w.chain, to: WETH, value: amount, data: encodeFunctionData({ abi: wethAbi, functionName: "deposit" }) }),
   };
 }

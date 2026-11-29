@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createWalletClient, custom, getAddress, type Address, type EIP1193Provider, type WalletClient } from "viem";
 import { giwaSepolia } from "./chain";
@@ -32,10 +33,10 @@ export function friendlyWalletError(e: unknown): string {
   const err = e as { code?: number; shortMessage?: string; message?: string; cause?: { code?: number } };
   const code = err?.code ?? err?.cause?.code;
   const msg = `${err?.shortMessage ?? ""} ${err?.message ?? ""}`;
-  if (code === 4001 || /user rejected|denied|rejected the request/i.test(msg)) return "You declined the request in your wallet.";
-  if (code === -32002) return "Your wallet already has a pending request. Open it to continue.";
-  if (/insufficient funds/i.test(msg)) return "Not enough ETH to pay for this transaction and its gas.";
-  return err?.shortMessage ?? err?.message?.split("\n")[0] ?? "Something went wrong in the wallet.";
+  if (code === 4001 || /user rejected|denied|rejected the request/i.test(msg)) return t("You declined the request in your wallet.");
+  if (code === -32002) return t("Your wallet already has a pending request. Open it to continue.");
+  if (/insufficient funds/i.test(msg)) return t("Not enough ETH to pay for this transaction and its gas.");
+  return err?.shortMessage ?? err?.message?.split("\n")[0] ?? t("Something went wrong in the wallet.");
 }
 
 export function WalletProvider({ children }: { children: ReactNode }) {
@@ -169,7 +170,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   }, [active]);
 
   const walletClient = useCallback(() => {
-    if (!active || !account) throw new Error("Connect a wallet first.");
+    if (!active || !account) throw new Error(t("Connect a wallet first."));
     return createWalletClient({ account, chain: giwaSepolia, transport: custom(active.provider) });
   }, [active, account]);
 
@@ -194,7 +195,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
 
 export function useWallet() {
   const v = useContext(Ctx);
-  if (!v) throw new Error("WalletProvider missing");
+  if (!v) throw new Error(t("WalletProvider missing"));
   return v;
 }
 

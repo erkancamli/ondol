@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 /*
  * Launch and buy in one transaction through Ammora's FirstBuyExecutor. The buy runs inside the
  * launch transaction, so nobody can trade on the curve before the creator's own first buy.
@@ -58,7 +59,7 @@ export async function planFirstBuy(account: Address, e: Economics, launch: First
       blockNumber,
     });
     if (plan.status === "READY") return plan;
-    if (Date.now() - t0 > timeoutMs) throw new TradeError("The network has not confirmed your approval yet. Wait a few seconds and try again.");
+    if (Date.now() - t0 > timeoutMs) throw new TradeError(t("The network has not confirmed your approval yet. Wait a few seconds and try again."));
     await new Promise((r) => setTimeout(r, 2_000));
   }
 }

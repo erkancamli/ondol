@@ -1,3 +1,4 @@
+import { t } from "./i18n";
 import { formatUnits } from "viem";
 import type { Launch, SwapRow } from "./indexer";
 import { BLOCK_TIME_S } from "./constants";
@@ -75,10 +76,10 @@ export function blockToTime(block: number, refBlock: number, refTime: number): n
 
 export function ago(tsSec: number, now = Date.now() / 1000): string {
   const d = Math.max(0, now - tsSec);
-  if (d < 60) return `${Math.floor(d)}s ago`;
-  if (d < 3600) return `${Math.floor(d / 60)}m ago`;
-  if (d < 86400) return `${Math.floor(d / 3600)}h ago`;
-  return `${Math.floor(d / 86400)}d ago`;
+  if (d < 60) return t("{0}s ago", Math.floor(d));
+  if (d < 3600) return t("{0}m ago", Math.floor(d / 60));
+  if (d < 86400) return t("{0}h ago", Math.floor(d / 3600));
+  return t("{0}d ago", Math.floor(d / 86400));
 }
 
 /** Decimal string → bigint with the token's precision, rejecting malformed input. */
