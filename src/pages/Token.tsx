@@ -51,12 +51,18 @@ function TokenView({ m, rows, head, headTime }: { m: Market; rows: ReturnType<ty
           </div>
         </div>
         <div className="tp-links">
-          {m.meta.website && <ExtLink href={m.meta.website}>Website</ExtLink>}
-          {m.meta.x && <ExtLink href={m.meta.x}>X</ExtLink>}
-          {m.meta.telegram && <ExtLink href={m.meta.telegram}>Telegram</ExtLink>}
+          {m.meta.website && <ExtLink href={m.meta.website} showHost>Website</ExtLink>}
+          {m.meta.x && <ExtLink href={m.meta.x} showHost>X</ExtLink>}
+          {m.meta.telegram && <ExtLink href={m.meta.telegram} showHost>Telegram</ExtLink>}
           <a className="btn btn-ghost btn-sm" href={`https://x.com/intent/post?text=${shareText}&url=${shareUrl}`} target="_blank" rel="noreferrer">Share on X</a>
         </div>
       </div>
+
+      <p className="trust-note">
+        Anyone can create a token on Ammora, and the creator picks its name, image and links. A familiar name does not mean the
+        project is real. Check the token address <Addr a={m.token} /> before you buy. Ondol only trades tokens made by Ammora's
+        GIWA launch factory, so every token here runs the same standard contract.
+      </p>
 
       <div className="tp-stats">
         <Stat label="Price" value={eth(m.price, 4)} sub={m.change24h == null ? "No trades in 24h" : <span className={m.change24h >= 0 ? "up" : "down"}>{pctChange(m.change24h)} in 24h</span>} />
@@ -273,6 +279,7 @@ function TradePanel({ m }: { m: Market }) {
       {q?.graduates && (
         <p className="note note-gold">This buy fills the curve. {q.refund > 0n && <>The curve only needs part of your amount; {eth(Number(q.refund) / 1e18, 6)} comes back to you. </>}After it, anyone can graduate the token into its pool.</p>
       )}
+      {slippage > 500 && <p className="note note-red">Your slippage limit is {slippage / 100}%. A trade can fill at a price that much worse than the quote.</p>}
       {q && q.priceImpactBps != null && q.priceImpactBps > 1500 && <p className="note note-red">This trade moves the price by {(q.priceImpactBps / 100).toFixed(0)}%. {venue === "curve" ? "Curves start thin, so early buys move the price a lot." : "Consider a smaller amount."}</p>}
       {qErr && <p className="error-text" role="alert">{qErr}</p>}
 

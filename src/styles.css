@@ -398,3 +398,7 @@ legend em, .input em { font-style: normal; font-weight: 400; color: var(--slate-
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
 .lede-2 { margin-top: 10px; }
+.ext-host { color: var(--slate-3); font-size: 12.5px; margin-left: 6px; }
+.trust-note { margin-top: 16px; font-size: 13px; color: var(--slate-2); background: var(--paper); border: 1px solid var(--line); border-left: 3px solid var(--ochre); border-radius: var(--r); padding: 10px 14px; max-width: 100%; }
+.trust-note .addr { font-size: 13px; }
+.framed { max-width: 520px; margin: 80px auto; padding: 24px; font: 15px/1.5 var(--body); }

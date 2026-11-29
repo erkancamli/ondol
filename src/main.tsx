@@ -7,8 +7,16 @@ import "@fontsource/ibm-plex-sans/600.css";
 import "./styles.css";
 import App from "./App";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+const root = document.getElementById("root")!;
+let framed = false;
+try { framed = window.top !== window.self; } catch { framed = true; }
+if (framed) {
+  // Ondol never runs inside another site's frame, so a hidden overlay cannot trick clicks.
+  root.innerHTML = '<div class="framed"><h1>Ondol</h1><p>For your safety Ondol does not run inside other websites. Open <a href="https://ondol.fun" target="_blank" rel="noopener noreferrer">ondol.fun</a> directly.</p></div>';
+} else {
+  createRoot(root).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}

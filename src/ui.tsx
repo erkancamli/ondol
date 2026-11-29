@@ -63,7 +63,7 @@ function hash(s: string) {
 export function TokenAvatar({ seed, image, symbol, size = 44 }: { seed: string; image?: string; symbol: string; size?: number }) {
   const [broken, setBroken] = useState(false);
   if (image && !broken) {
-    return <img className="avatar" src={image} alt="" width={size} height={size} loading="lazy" onError={() => setBroken(true)} style={{ width: size, height: size }} />;
+    return <img className="avatar" src={image} alt="" width={size} height={size} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={() => setBroken(true)} style={{ width: size, height: size }} />;
   }
   const h = hash(seed.toLowerCase());
   const bg = PALETTE[h % PALETTE.length]!;
@@ -189,8 +189,14 @@ export function Logo() {
   );
 }
 
-export function ExtLink({ href, children }: { href: string; children: ReactNode }) {
-  return <a className="ext" href={href} target="_blank" rel="noreferrer">{children} <ExternalIcon /></a>;
+export function ExtLink({ href, children, showHost }: { href: string; children: ReactNode; showHost?: boolean }) {
+  let host = "";
+  try { host = new URL(href).host; } catch { /* ignore */ }
+  return (
+    <a className="ext" href={href} target="_blank" rel="noopener noreferrer nofollow" title={href}>
+      {children}{showHost && host ? <span className="ext-host">{host}</span> : null} <ExternalIcon />
+    </a>
+  );
 }
 
 export { explorerTx };

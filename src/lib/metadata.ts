@@ -8,8 +8,17 @@ export type TokenMeta = {
   telegram?: string;
 };
 
-const clean = (v: unknown, max: number): string | undefined =>
-  typeof v === "string" && v.trim() ? v.trim().slice(0, max) : undefined;
+/** Remove control, zero width and bidirectional override characters, which can be used to
+ *  make a token name or link look like something else. */
+export function cleanText(v: string): string {
+  return v.replace(/[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, "").trim();
+}
+
+const clean = (v: unknown, max: number): string | undefined => {
+  if (typeof v !== "string") return undefined;
+  const t = cleanText(v).slice(0, max);
+  return t || undefined;
+};
 
 const safeUrl = (v: unknown): string | undefined => {
   const s = clean(v, 200_000);
@@ -18,7 +27,8 @@ const safeUrl = (v: unknown): string | undefined => {
   if (s.startsWith("ipfs://")) return `https://ipfs.io/ipfs/${s.slice(7)}`;
   try {
     const u = new URL(s);
-    return u.protocol === "https:" ? u.toString() : undefined;
+    if (u.protocol !== "https:" || u.username || u.password) return undefined;
+    return u.toString();
   } catch {
     return undefined;
   }

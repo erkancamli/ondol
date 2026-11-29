@@ -4,6 +4,7 @@ import { publicClient } from "./chain";
 import { CHAIN_ID } from "./constants";
 import { launchPrice, marketCapEth, priceFromSqrt, progressOf, blockToTime } from "./format";
 import { readLaunchStates, scanLaunchLogs, scanSwapLogs, type Launch, type Snapshot, type SwapRow } from "./indexer";
+import { cleanText } from "./metadata";
 
 export type Market = Launch & {
   key: string; // lowercase curve
@@ -62,6 +63,9 @@ function derive(l: Launch, rows: SwapRow[] | undefined, head: number, headTime: 
   const last = swaps[swaps.length - 1];
   return {
     ...l,
+    name: cleanText(l.name).slice(0, 64) || "Unnamed",
+    symbol: cleanText(l.symbol).slice(0, 16) || "?",
+    meta: { ...l.meta, description: l.meta.description ? cleanText(l.meta.description) : undefined },
     key: l.curve.toLowerCase(),
     price,
     mcap: marketCapEth(l, price),
