@@ -8,9 +8,10 @@ import { WETH } from "../lib/constants";
 import { ago, blockToTime, compact, eth, pctChange, parseAmount, priceFromSqrt, trimDecimal, units } from "../lib/format";
 import { migrateStep, planCurveTrade, planPoolTrade, type Plan } from "../lib/trade";
 import { href } from "../lib/router";
-import { Addr, Empty, ExtLink, Gear, Icon, Spinner, Stat, StarButton, Tiles, TokenAvatar } from "../ui";
+import { Addr, Empty, ExtLink, Gear, Icon, Spinner, Stat, StarButton, Tiles, TokenAvatar, Who } from "../ui";
 import { useWatchlist } from "../lib/prefs";
 import PriceChart from "../components/PriceChart";
+import ShareCard from "../components/ShareCard";
 
 export default function TokenPage({ id }: { id: string }) {
   const { ready, byToken, swaps, head, headTime } = useData();
@@ -30,11 +31,10 @@ export default function TokenPage({ id }: { id: string }) {
 }
 
 function TokenView({ m, rows, head, headTime }: { m: Market; rows: ReturnType<typeof useData>["swaps"][string]; head: number; headTime: number }) {
-  const [tab, setTab] = useState<"trades" | "holders" | "about">("trades");
+  const [tab, setTab] = useState<"trades" | "holders" | "traders" | "about">("trades");
   const graduated = m.status >= 2;
   const { has, toggle } = useWatchlist();
-  const shareText = encodeURIComponent(`${m.name} ($${m.symbol}) is live on Ondol, the GIWA launchpad built on @AmmoraHQ.\n\n`);
-  const shareUrl = encodeURIComponent(window.location.href);
+  const [sharing, setSharing] = useState(false);
 
   return (
     <div className="page token-page">
@@ -48,7 +48,7 @@ function TokenView({ m, rows, head, headTime }: { m: Market; rows: ReturnType<ty
             {m.status === 2 && <span className="badge badge-gold">Ready to graduate</span>}
             {m.status === 3 && <span className="badge badge-gold">Graduated</span>}
             <span>Token <Addr a={m.token} /></span>
-            <span>Creator <Addr a={m.creator} /></span>
+            <span>Creator <Who a={m.creator} /></span>
             <span>{ago(m.createdAt)}</span>
           </div>
         </div>
@@ -56,10 +56,11 @@ function TokenView({ m, rows, head, headTime }: { m: Market; rows: ReturnType<ty
           {m.meta.website && <ExtLink href={m.meta.website} showHost>Website</ExtLink>}
           {m.meta.x && <ExtLink href={m.meta.x} showHost>X</ExtLink>}
           {m.meta.telegram && <ExtLink href={m.meta.telegram} showHost>Telegram</ExtLink>}
-          <a className="btn btn-ghost btn-sm" href={`https://x.com/intent/post?text=${shareText}&url=${shareUrl}`} target="_blank" rel="noreferrer">Share on X</a>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setSharing(true)}>Share</button>
         </div>
       </div>
 
+      <ShareCard m={m} open={sharing} onClose={() => setSharing(false)} />
       <p className="trust-note">
         Anyone can create a token on Ammora, and the creator picks its name, image and links. A familiar name does not mean the
         project is real. Check the token address <Addr a={m.token} /> before you buy. Ondol only trades tokens made by Ammora's
@@ -70,7 +71,7 @@ function TokenView({ m, rows, head, headTime }: { m: Market; rows: ReturnType<ty
         <Stat label="Price" value={eth(m.price, 4)} sub={m.change24h == null ? "No trades in 24h" : <span className={m.change24h >= 0 ? "up" : "down"}>{pctChange(m.change24h)} in 24h</span>} />
         <Stat label="Market cap" value={eth(m.mcap, 4)} sub={`${compact(Number(formatUnits(BigInt(m.totalSupply), m.decimals)))} supply`} />
         <Stat label="24h volume" value={m.vol24h ? eth(m.vol24h, 4) : "–"} sub={`${m.trades24h} trades`} />
-        <Stat label="Traders" value={m.holders} sub={`${m.trades} trades in total`} />
+        <Stat label="Holders" value={m.holders} sub={`${m.traders} traders, ${m.trades} trades`} />
         <Stat label={m.status >= 2 ? "Graduated" : "Bonding curve"} value={m.status >= 2 ? "In pool" : `${Math.floor(m.progress * 100)}%`} sub={m.status === 3 ? "Starting liquidity locked" : m.status === 2 ? "Waiting for the graduation step" : `${eth(Number(formatEther(BigInt(m.quoteReserve))), 3)} raised`} />
       </div>
 
@@ -83,10 +84,11 @@ function TokenView({ m, rows, head, headTime }: { m: Market; rows: ReturnType<ty
           <section className="panel">
             <div className="tabs" role="tablist">
               <button type="button" role="tab" aria-selected={tab === "trades"} className={tab === "trades" ? "tab active" : "tab"} onClick={() => setTab("trades")}>Trades</button>
-              <button type="button" role="tab" aria-selected={tab === "holders"} className={tab === "holders" ? "tab active" : "tab"} onClick={() => setTab("holders")}>Top traders</button>
+              <button type="button" role="tab" aria-selected={tab === "holders"} className={tab === "holders" ? "tab active" : "tab"} onClick={() => setTab("holders")}>Holders <span className="count">{m.holders}</span></button>
+              <button type="button" role="tab" aria-selected={tab === "traders"} className={tab === "traders" ? "tab active" : "tab"} onClick={() => setTab("traders")}>Top traders</button>
               <button type="button" role="tab" aria-selected={tab === "about"} className={tab === "about" ? "tab active" : "tab"} onClick={() => setTab("about")}>About</button>
             </div>
-            {tab === "trades" ? <Trades m={m} rows={rows} head={head} headTime={headTime} /> : tab === "holders" ? <TopTraders m={m} rows={rows} /> : <About m={m} />}
+            {tab === "trades" ? <Trades m={m} rows={rows} head={head} headTime={headTime} /> : tab === "holders" ? <HolderList m={m} /> : tab === "traders" ? <TopTraders m={m} rows={rows} /> : <About m={m} />}
           </section>
         </div>
 
@@ -357,7 +359,7 @@ function Trades({ m, rows, head, headTime }: { m: Market; rows: ReturnType<typeo
   const list = useMemo(() => [...rows].reverse().filter((r) => !mine || r[2].toLowerCase() === me), [rows, mine, me]);
   const firstHead = useRef(head);
   if (list.length === 0 && !mine) {
-    return <Empty title={m.status === 3 ? "No curve trades recorded" : "No trades yet"}>{m.status === 3 ? "Trades after graduation happen in the Ammora pool." : "The first buy sets the opening price on the curve."}</Empty>;
+    return <Empty title="No trades yet">The first buy sets the opening price on the curve.</Empty>;
   }
   return (
     <>
@@ -365,15 +367,16 @@ function Trades({ m, rows, head, headTime }: { m: Market; rows: ReturnType<typeo
       {list.length === 0 ? <Empty title="You have not traded this token yet" /> : null}
       <div className="table-wrap">
         <table className="table">
-          <thead><tr><th>Type</th><th>ETH</th><th>{m.symbol}</th><th>Price</th><th>Trader</th><th>When</th></tr></thead>
+          <thead><tr><th>Type</th><th>ETH</th><th>{m.symbol}</th><th>Price</th><th>Where</th><th>Trader</th><th>When</th></tr></thead>
           <tbody>
             {list.slice(0, limit).map((r, i) => (
-              <tr key={`${r[6]}-${i}`} className={`${me && r[2].toLowerCase() === me ? "mine" : ""}${r[0] > firstHead.current ? " fresh" : ""}`}>
+              <tr key={`${r[6]}-${r[8] ?? i}`} className={`${me && r[2].toLowerCase() === me ? "mine" : ""}${r[0] > firstHead.current ? " fresh" : ""}`}>
                 <td className={r[1] === 0 ? "up" : "down"}>{r[1] === 0 ? "Buy" : "Sell"}</td>
                 <td>{units(r[3], 18, 5)}</td>
                 <td>{units(r[4], m.decimals)}</td>
                 <td>{compact(priceFromSqrt(r[5], m.decimals), 3)}</td>
-                <td>{me && r[2].toLowerCase() === me ? <span className="badge">You</span> : <Addr a={r[2]} />}</td>
+                <td><span className={r[7] === 1 ? "venue venue-pool" : "venue"}>{r[7] === 1 ? "Pool" : "Curve"}</span></td>
+                <td><Who a={r[2]} me={me} /></td>
                 <td><a href={`https://sepolia-explorer.giwa.io/tx/${r[6]}`} target="_blank" rel="noreferrer">{ago(blockToTime(r[0], head, headTime))}</a></td>
               </tr>
             ))}
@@ -405,11 +408,11 @@ function TopTraders({ m, rows }: { m: Market; rows: ReturnType<typeof useData>["
   return (
     <div className="table-wrap">
       <table className="table">
-        <thead><tr><th>Wallet</th><th>Bought</th><th>Sold</th><th>Net {m.symbol} from curve</th><th>Trades</th><th>Share of volume</th></tr></thead>
+        <thead><tr><th>Wallet</th><th>Bought</th><th>Sold</th><th>Net {m.symbol} traded</th><th>Trades</th><th>Share of volume</th></tr></thead>
         <tbody>
           {list.map((x) => (
             <tr key={x.addr} className={me && x.addr.toLowerCase() === me ? "mine" : ""}>
-              <td>{me && x.addr.toLowerCase() === me ? <span className="badge">You</span> : <Addr a={x.addr} />}</td>
+              <td><Who a={x.addr} me={me} /></td>
               <td className="up">{eth(x.bought, 5)}</td>
               <td className="down">{eth(x.sold, 5)}</td>
               <td>{x.tokens > 0n ? units(x.tokens, m.decimals) : "0"}</td>
@@ -419,8 +422,57 @@ function TopTraders({ m, rows }: { m: Market; rows: ReturnType<typeof useData>["
           ))}
         </tbody>
       </table>
-      <p className="fine">Counted from curve trades. Tokens moved between wallets outside the curve are not included.</p>
+      <p className="fine">Counted from curve and pool trades. Tokens sent between wallets are not trades, so they show in Holders instead.</p>
     </div>
+  );
+}
+
+function HolderList({ m }: { m: Market }) {
+  const { holders } = useData();
+  const { account } = useWallet();
+  const me = account?.toLowerCase();
+  const [limit, setLimit] = useState(25);
+  const supply = BigInt(m.totalSupply) || 1n;
+  const list = useMemo(() => {
+    const bal = holders[m.token.toLowerCase()] ?? {};
+    return Object.entries(bal).map(([a, v]) => ({ a, v: BigInt(v) })).filter((x) => x.v > 0n).sort((x, y) => (y.v > x.v ? 1 : y.v < x.v ? -1 : 0));
+  }, [holders, m.token]);
+  const curve = m.curve.toLowerCase();
+  const pool = m.canonicalPool.toLowerCase();
+  const creator = m.creator.toLowerCase();
+  const pct = (v: bigint) => Number((v * 1_000_000n) / supply) / 10_000;
+  const people = list.filter((x) => x.a !== curve && x.a !== pool);
+  const top10 = people.slice(0, 10).reduce((s, x) => s + pct(x.v), 0);
+  if (!list.length) return <Empty title="No holders yet">Holders appear after the first buy.</Empty>;
+  return (
+    <>
+      <div className="holder-sum">
+        <div><b>{people.length}</b><span>wallets hold {m.symbol}</span></div>
+        <div><b>{top10.toFixed(1)}%</b><span>held by the top 10 wallets</span></div>
+        {top10 > 50 && <p className="warn-line">The top 10 wallets hold more than half of the supply outside the curve and pool. A few sellers can move the price a lot.</p>}
+      </div>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>#</th><th>Wallet</th><th>{m.symbol}</th><th>Share of supply</th></tr></thead>
+          <tbody>
+            {list.slice(0, limit).map((x, i) => {
+              const label = x.a === curve ? "Bonding curve" : x.a === pool ? "Ammora pool" : x.a === creator ? "Creator" : null;
+              const p = pct(x.v);
+              return (
+                <tr key={x.a} className={me === x.a ? "mine" : ""}>
+                  <td className="muted">{i + 1}</td>
+                  <td>{x.a === curve || x.a === pool ? <span className="addr"><span className="badge badge-soft">{label}</span> <Addr a={x.a} /></span> : <><Who a={x.a} me={me} />{label && <span className="badge badge-soft">{label}</span>}</>}</td>
+                  <td>{units(x.v, m.decimals)}</td>
+                  <td><div className="share-cell"><span>{p < 0.01 ? "<0.01" : p.toFixed(2)}%</span><div className="bar-share"><i style={{ width: `${Math.min(100, p)}%` }} /></div></div></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+      {list.length > limit && <div className="center"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setLimit((l) => l + 50)}>Show more holders</button></div>}
+      <p className="fine">Read from every token transfer on GIWA. Tokens still for sale sit in the bonding curve; after graduation they sit in the Ammora pool.</p>
+    </>
   );
 }
 
@@ -437,7 +489,7 @@ function About({ m }: { m: Market }) {
         <div><dt>Curve trading fee</dt><dd>{(m.feeBps / 100).toFixed(2)}%</dd></div>
         <div><dt>Decimals</dt><dd>{m.decimals}</dd></div>
         <div><dt>Total supply</dt><dd>{units(m.totalSupply, m.decimals)}</dd></div>
-        <div><dt>Creator</dt><dd><Addr a={m.creator} /></dd></div>
+        <div><dt>Creator</dt><dd><Who a={m.creator} /></dd></div>
       </dl>
     </div>
   );

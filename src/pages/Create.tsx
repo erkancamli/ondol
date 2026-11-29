@@ -10,7 +10,11 @@ import { buildMetadataURI } from "../lib/metadata";
 import { compact, eth } from "../lib/format";
 import { href, navigate } from "../lib/router";
 import { ExtLink, Spinner, Tiles, TokenAvatar } from "../ui";
-import type { Step } from "../lib/steps";
+import { wrapStep, type Step } from "../lib/steps";
+import { erc20Abi } from "viem";
+import { WETH } from "../lib/constants";
+import { expectedFirstBuy, FIRST_BUY_EXECUTOR, planFirstBuy, sendPlanned, wethState } from "../lib/firstbuy";
+import { parseAmount } from "../lib/format";
 
 const SIZES = [
   { id: "s", label: "Small", target: 5n * 10n ** 16n, note: "Graduates fast. Good for a test or a small community." },
@@ -22,6 +26,7 @@ const DRAFT = "ondol.draft";
 
 type Form = { name: string; symbol: string; description: string; image: string; website: string; x: string; telegram: string; size: "s" | "m" | "l" };
 const blank: Form = { name: "", symbol: "", description: "", image: "", website: "", x: "", telegram: "", size: "s" };
+const FIRST_BUY_CHIPS = ["0.001", "0.005", "0.01"];
 
 function loadDraft(): Form {
   try { return { ...blank, ...JSON.parse(localStorage.getItem(DRAFT) ?? "{}") }; } catch { return blank; }
@@ -44,6 +49,7 @@ export default function Create() {
   const [simErr, setSimErr] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [bal, setBal] = useState<bigint | null>(null);
+  const [buy, setBuy] = useState("");
 
   useEffect(() => { loadTemplate().then(setTemplate).catch((e) => setTplErr(explainError(e))); }, []);
   useEffect(() => { try { localStorage.setItem(DRAFT, JSON.stringify(f)); } catch { /* ignore */ } }, [f]);
@@ -67,7 +73,13 @@ export default function Create() {
     x: httpsOk(f.x) ? null : "Use a full https:// link.",
     telegram: httpsOk(f.telegram) ? null : "Use a full https:// link.",
   };
-  const valid = Object.values(errors).every((e) => !e) && !!econ;
+  const buyRaw = buy.trim() ? parseAmount(buy, 18) : 0n;
+  const firstBuy = econ && buyRaw && buyRaw > 0n ? expectedFirstBuy(econ, buyRaw) : null;
+  const buyErr = buy.trim() && buyRaw === null ? "Enter an amount like 0.005."
+    : firstBuy?.capped ? "That is more than the whole curve sells. Pick a smaller amount."
+    : buyRaw && bal !== null && buyRaw + 3n * 10n ** 14n > bal ? "Not enough ETH for this buy plus gas."
+    : null;
+  const valid = Object.values(errors).every((e) => !e) && !!econ && !buyErr;
   const metadataURI = buildMetadataURI({
     name: f.name.trim(), symbol: f.symbol, description: f.description.trim() || undefined, image: f.image || undefined,
     website: f.website || undefined, x: f.x || undefined, telegram: f.telegram || undefined,
@@ -88,29 +100,52 @@ export default function Create() {
     setSimErr(null);
     setChecking(true);
     const e2 = deriveEconomics(template!, account, SALE_TOKENS, size.target);
-    const tx = buildLaunchTx(e2, f.name.trim(), f.symbol, metadataURI);
-    try {
-      await publicClient.call({ account, ...tx });
-    } catch (e) {
-      setSimErr(explainError(e));
-      setChecking(false);
-      return;
-    }
-    setChecking(false);
     let created: { token: Address; curve: Address } | null = null;
-    const step: Step = {
-      kind: "create",
-      label: `Create ${f.symbol} and its bonding curve`,
-      send: (w, acc) => w.sendTransaction({ account: acc, chain: w.chain, to: tx.to, data: tx.data, value: tx.value }),
-    };
-    const ok = await start(`Launch ${f.symbol}`, [step], {
-      onDone: async ([receipt]) => {
+    const steps: Step[] = [];
+    if (buyRaw && buyRaw > 0n) {
+      const exp = expectedFirstBuy(e2, buyRaw);
+      const minOut = (exp.base * 97n) / 100n;
+      let w: Awaited<ReturnType<typeof wethState>>;
+      try { w = await wethState(account); } catch (e) { setSimErr(explainError(e)); setChecking(false); return; }
+      setChecking(false);
+      if (w.bal < buyRaw) steps.push(wrapStep(buyRaw - w.bal));
+      if (w.allowance < buyRaw) {
+        steps.push({
+          kind: "approve",
+          label: `Let Ammora's launch contract use ${eth(Number(buyRaw) / 1e18, 4)} WETH`,
+          send: (wc, acc) => wc.writeContract({ account: acc, chain: wc.chain, address: WETH, abi: erc20Abi, functionName: "approve", args: [FIRST_BUY_EXECUTOR, buyRaw] }),
+        });
+      }
+      steps.push({
+        kind: "create",
+        label: `Create ${f.symbol} and buy the first ${compact(Number(exp.base) / 10 ** e2.decimals)} tokens`,
+        send: async (wc, acc) => sendPlanned(wc as never, acc, await planFirstBuy(acc, e2, { name: f.name.trim(), symbol: f.symbol, metadataURI }, buyRaw, minOut)),
+      });
+    } else {
+      const tx = buildLaunchTx(e2, f.name.trim(), f.symbol, metadataURI);
+      try {
+        await publicClient.call({ account, ...tx });
+      } catch (e) {
+        setSimErr(explainError(e));
+        setChecking(false);
+        return;
+      }
+      setChecking(false);
+      steps.push({
+        kind: "create",
+        label: `Create ${f.symbol} and its bonding curve`,
+        send: (w, acc) => w.sendTransaction({ account: acc, chain: w.chain, to: tx.to, data: tx.data, value: tx.value }),
+      });
+    }
+    const ok = await start(`Launch ${f.symbol}`, steps, {
+      onDone: async (receipts) => {
+        const receipt = receipts[receipts.length - 1];
         const r = parseLaunchReceipt(receipt!);
         created = { token: r.token, curve: r.curve };
         await addLocalLaunch(r.curve, r.token, account, Number(receipt!.blockNumber), receipt!.transactionHash, r.configId.toString(), metadataURI);
         return (
           <div>
-            <p>{f.name} is live on its bonding curve.</p>
+            <p>{f.name} is live on its bonding curve.{buyRaw ? " Your first buy went through in the same transaction." : ""}</p>
             <p className="muted">Share it so the first buyers can find it.</p>
           </div>
         );
@@ -196,10 +231,29 @@ export default function Create() {
             </div>
           </fieldset>
 
+          <fieldset className="panel">
+            <legend><span className="stepn">4</span>Your first buy <em>optional</em></legend>
+            <p className="hint">Buy your own token in the same transaction that creates it. Nobody can buy before you, so bots cannot jump ahead of the first price.</p>
+            <div className="fb-row">
+              <label className="input amount fb-input">
+                <span className="sr-only">ETH to spend on your first buy</span>
+                <input inputMode="decimal" value={buy} onChange={(e) => setBuy(e.target.value.replace(",", "."))} placeholder="0.0" aria-label="First buy in ETH" />
+                <span className="unit">ETH</span>
+              </label>
+              <div className="chips">
+                {FIRST_BUY_CHIPS.map((c) => <button key={c} type="button" className={`chip${buy === c ? " on" : ""}`} onClick={() => setBuy(buy === c ? "" : c)}>{c}</button>)}
+                {buy && <button type="button" className="link-btn" onClick={() => setBuy("")}>Skip</button>}
+              </div>
+            </div>
+            {buyErr ? <span className="field-err">{buyErr}</span> : firstBuy && econ ? (
+              <p className="fb-out">You get about <b>{compact(Number(firstBuy.base) / 10 ** econ.decimals)} {f.symbol || "tokens"}</b>, {firstBuy.sharePct.toFixed(2)}% of the supply. The {(econ.tradingFeeBps / 100).toFixed(2)}% curve fee applies. Your wallet asks for up to three signatures: wrap ETH, allow the launch contract to use it, then launch.</p>
+            ) : <p className="fine">Leave this empty to launch without buying.</p>}
+          </fieldset>
+
           {tplErr && <p className="error-text">Could not load the launch template from GIWA: {tplErr}</p>}
           {simErr && <p className="error-text" role="alert">{simErr}</p>}
           <button type="submit" className="btn btn-primary btn-lg btn-block" disabled={checking || !template}>
-            {checking ? <><Spinner small /> Checking</> : !account ? "Connect wallet to launch" : wrongChain ? "Switch to GIWA Sepolia" : `Launch ${f.symbol || "token"}`}
+            {checking ? <><Spinner small /> Checking</> : !account ? "Connect wallet to launch" : wrongChain ? "Switch to GIWA Sepolia" : buyRaw ? `Launch and buy ${f.symbol || "token"}` : `Launch ${f.symbol || "token"}`}
           </button>
           {account && bal !== null && bal < 3n * 10n ** 14n && (
             <p className="fine">You need a little GIWA Sepolia ETH for gas. Get some from the <ExtLink href={FAUCETS[0]!.url}>Nodit faucet</ExtLink> or the <ExtLink href={FAUCETS[1]!.url}>Alchemy faucet</ExtLink>.</p>

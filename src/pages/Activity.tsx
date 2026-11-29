@@ -20,7 +20,7 @@ export default function Activity() {
     for (const m of markets) {
       out.push({ id: `l-${m.key}`, block: m.block, kind: "launch", token: m.symbol, tokenAddr: m.token, seed: m.token, image: m.meta.image, decimals: m.decimals, who: m.creator });
       for (const r of swaps[m.key] ?? []) {
-        out.push({ id: `${r[6]}-${r[3]}-${r[4]}`, block: r[0], kind: r[1] === 0 ? "buy" : "sell", token: m.symbol, tokenAddr: m.token, seed: m.token, image: m.meta.image, eth: r[3], amount: r[4], decimals: m.decimals, who: r[2] });
+        out.push({ id: `${r[6]}-${r[8] ?? r[3]}`, block: r[0], kind: r[1] === 0 ? "buy" : "sell", token: m.symbol, tokenAddr: m.token, seed: m.token, image: m.meta.image, eth: r[3], amount: r[4], decimals: m.decimals, who: r[2] });
       }
     }
     return out.sort((a, b) => b.block - a.block);

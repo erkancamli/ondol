@@ -7,7 +7,9 @@ export type Route =
   | { name: "portfolio" }
   | { name: "about" }
   | { name: "activity" }
-  | { name: "watchlist" };
+  | { name: "watchlist" }
+  | { name: "user"; id: string }
+  | { name: "leaderboard" };
 
 export function parseHash(h: string): Route {
   const p = h.replace(/^#\/?/, "").split("/").filter(Boolean);
@@ -17,6 +19,8 @@ export function parseHash(h: string): Route {
   if (p[0] === "about") return { name: "about" };
   if (p[0] === "activity") return { name: "activity" };
   if (p[0] === "watchlist") return { name: "watchlist" };
+  if (p[0] === "u" && p[1] && /^0x[0-9a-fA-F]{40}$/.test(p[1])) return { name: "user", id: p[1] };
+  if (p[0] === "leaderboard") return { name: "leaderboard" };
   return { name: "explore" };
 }
 
@@ -28,6 +32,8 @@ export const href = {
   about: "#/about",
   activity: "#/activity",
   watchlist: "#/watchlist",
+  user: (a: string) => `#/u/${a}`,
+  leaderboard: "#/leaderboard",
 };
 
 export function navigate(to: string) {

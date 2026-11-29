@@ -525,3 +525,55 @@ legend em, .input em { font-style: normal; font-weight: 400; color: var(--muted)
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
+
+/* holders, venues, profiles */
+.badge-soft { background: var(--panel-2); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line); margin-left: 6px; }
+.who a:first-child { color: var(--text-2); }
+.who a:first-child:hover { color: var(--accent); }
+.venue { font-size: 12px; color: var(--muted); }
+.venue-pool { color: var(--gold); }
+.tab .count { position: static; font-size: 11px; color: var(--muted); background: var(--bg-2); border-radius: 999px; padding: 1px 7px; }
+.holder-sum { display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: baseline; padding: 12px 2px 6px; }
+.holder-sum > div { display: flex; gap: 8px; align-items: baseline; }
+.holder-sum b { font-family: var(--display); font-size: 20px; }
+.holder-sum span { color: var(--muted); font-size: 13px; }
+.warn-line { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--gold); background: var(--gold-soft); padding: 8px 12px; border-radius: var(--r-sm); }
+.share-cell { display: flex; align-items: center; gap: 10px; }
+.share-cell span { min-width: 52px; font-variant-numeric: tabular-nums; }
+.seg-text button { padding: 6px 12px; font-weight: 500; font-size: 13px; }
+.tok-cell { display: inline-flex; align-items: center; gap: 9px; color: var(--text); }
+.tok-cell:hover span:first-of-type { color: var(--accent); }
+.pf-head { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
+.pf-id { flex: 1; min-width: 220px; }
+.pf-id h1 { margin: 0 0 4px; font-family: var(--display); font-size: 28px; }
+.pf-id .addr a { font-size: 12.5px; word-break: break-all; }
+.lb-controls { margin-bottom: 14px; }
+.lb-you { margin: 0 0 14px; color: var(--text-2); }
+.lb-table .rank { color: var(--muted); width: 40px; font-variant-numeric: tabular-nums; }
+.podium { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: end; padding: 8px 0 18px; }
+.pod { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 16px 10px 14px; border-radius: var(--r); background: var(--panel-2); border: 1px solid var(--line-2); color: var(--text); text-align: center; position: relative; }
+.pod:hover { border-color: var(--line); }
+.pod-1 { padding-top: 26px; border-color: color-mix(in srgb, var(--gold) 45%, var(--line)); background: linear-gradient(180deg, var(--gold-soft), var(--panel-2) 70%); }
+.pod.mine { box-shadow: inset 0 0 0 1px var(--accent); }
+.pod-place { position: absolute; top: 8px; left: 10px; font-family: var(--display); font-weight: 700; color: var(--muted); }
+.pod-1 .pod-place { color: var(--gold); }
+.pod-addr { font-size: 13px; color: var(--text-2); }
+.pod b { font-family: var(--display); font-size: 17px; }
+.pod-sub { font-size: 12px; color: var(--muted); }
+@media (max-width: 640px) { .podium { gap: 6px; } .pod { padding: 12px 4px; } .pod b { font-size: 14px; } .pod-sub { display: none; } }
+.ph-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.fb-row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+.fb-input { flex: 0 1 220px; }
+.fb-input input { padding-right: 52px; font-size: 16px; font-variant-numeric: tabular-nums; }
+.fb-input .unit { position: absolute; right: 12px; bottom: 11px; color: var(--muted); font-size: 13px; }
+.fb-out { margin: 10px 0 0; font-size: 13.5px; color: var(--text-2); line-height: 1.5; }
+.fb-out b { color: var(--accent); font-weight: 600; }
+.share-preview { border-radius: var(--r); overflow: hidden; border: 1px solid var(--line); background: var(--bg-2); aspect-ratio: 1200 / 630; display: grid; place-items: center; }
+.share-preview img { width: 100%; height: 100%; display: block; }
+.share-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.btn.disabled { opacity: .5; pointer-events: none; }
+.install-btn { width: 100%; justify-content: center; margin-bottom: 10px; }
+.install-panel { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 22px 0; }
+.install-panel h2 { margin: 0 0 6px; }
+.install-panel p { margin: 0; color: var(--text-2); max-width: 62ch; }

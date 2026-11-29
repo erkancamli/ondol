@@ -2,8 +2,10 @@ import { CONFIG_REGISTRY, FACTORY, PROTOCOL_FEE_SHARE_BPS, WETH } from "../lib/c
 import { FAUCETS } from "../lib/chain";
 import { href } from "../lib/router";
 import { Addr, ExtLink, Tiles } from "../ui";
+import { useInstall } from "../lib/install";
 
 export default function About() {
+  const install = useInstall();
   return (
     <div className="page about">
       <h1>How Ondol works</h1>
@@ -29,6 +31,14 @@ export default function About() {
           <h2>3. Graduate</h2>
           <p>When the ETH in the curve reaches its target, anyone can send the graduation step. The ETH and reserved tokens become an Ammora pool, and the starting liquidity is locked.</p>
         </div>
+      </section>
+
+      <section className="panel install-panel">
+        <div>
+          <h2>Keep Ondol on your phone</h2>
+          <p>Install Ondol like an app: it opens full screen from your home screen and starts faster. On iPhone, open ondol.fun in Safari, tap Share, then Add to Home Screen.</p>
+        </div>
+        {install && <button type="button" className="btn btn-primary" onClick={() => void install()}>Install Ondol</button>}
       </section>
 
       <section className="faq">

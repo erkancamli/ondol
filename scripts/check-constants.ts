@@ -23,3 +23,14 @@ for (const f of curveAbi) eq(toFunctionSelector(f), toFunctionSelector(fn(ammora
 eq(toFunctionSelector(factoryAbi[0]), toFunctionSelector(fn(ammoraLaunchFactoryV4Abi, "feeVault")), "feeVault");
 eq(toFunctionSelector(feeVaultReadAbi[0]), toFunctionSelector(fn(feeVaultAbi, "claimable")), "claimable");
 console.log("ABIs match the SDK");
+
+import { ammConcentratedPoolV3Abi, partnerArlPoolAbi } from "@ammora-protocol/sdk";
+import { poolSwapCompoundingEvent, poolSwapConcentratedEvent } from "../src/lib/abi";
+eq(toEventSelector(poolSwapConcentratedEvent), toEventSelector(ev(ammConcentratedPoolV3Abi, "Swap")), "concentrated Swap");
+eq(toEventSelector(poolSwapCompoundingEvent), toEventSelector(ev(partnerArlPoolAbi, "Swap")), "compounding Swap");
+console.log("pool events match the SDK");
+
+import { giwaSepoliaAtomicLaunchTargets } from "@ammora-protocol/sdk";
+import { FIRST_BUY_EXECUTOR } from "../src/lib/indexer";
+eq(FIRST_BUY_EXECUTOR, giwaSepoliaAtomicLaunchTargets.firstBuyExecutor.toLowerCase(), "first buy executor");
+console.log("first buy executor matches the SDK");

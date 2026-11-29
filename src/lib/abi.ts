@@ -19,3 +19,13 @@ export const curveAbi = parseAbi([
 ]);
 export const factoryAbi = parseAbi(["function feeVault() view returns (address)"]);
 export const feeVaultReadAbi = parseAbi(["function claimable(address token, address beneficiary) view returns (uint256)"]);
+
+/** Graduated pool swaps: concentrated and compounding pools emit different Swap layouts. */
+export const poolSwapConcentratedEvent = parseAbiItem(
+  "event Swap(address indexed sender, address indexed tokenIn, uint256 amountIn, uint256 amountOut, uint256 protocolFee, uint256 protocolFee2, uint256 referralFee, uint256 creatorFee, uint256 lpFee, uint128 sqrtPrice, address indexed recipient)",
+);
+export const poolSwapCompoundingEvent = parseAbiItem(
+  "event Swap(address indexed sender, address indexed tokenIn, uint256 amountIn, uint256 amountOut, uint256 protocolFee, uint256 protocolFee2, uint256 creatorFee, uint256 referralFee, uint256 claimingFee, uint256 compoundingFee, uint128 sqrtPrice, address indexed recipient)",
+);
+export const transferEvent = parseAbiItem("event Transfer(address indexed from, address indexed to, uint256 value)");
+export const poolAbi = parseAbi(["function sqrtPrice() view returns (uint128)"]);

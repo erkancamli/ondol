@@ -60,6 +60,16 @@ function hash(s: string) {
   return h >>> 0;
 }
 
+/** The generated avatar as data, for drawing it outside React (share card). */
+export function avatarSpec(seed: string) {
+  const h = hash(seed.toLowerCase());
+  const bg = PALETTE[h % PALETTE.length]!;
+  const fg = PALETTE[(h >> 3) % PALETTE.length] === bg ? "#F3F1E8" : PALETTE[(h >> 3) % PALETTE.length]!;
+  const cells: Array<[number, number]> = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) if ((h >> (r * 3 + c + 6)) & 1) cells.push([c * 12 + 2, r * 12 + 3]);
+  return { bg, fg, cells };
+}
+
 export function TokenAvatar({ seed, image, symbol, size = 44 }: { seed: string; image?: string; symbol: string; size?: number }) {
   const [broken, setBroken] = useState(false);
   if (image && !broken) {
@@ -88,6 +98,21 @@ export function TokenAvatar({ seed, image, symbol, size = 44 }: { seed: string; 
 }
 
 /* ------------------------------- primitives ------------------------------- */
+
+/** A wallet: links to its Ondol profile, with an explorer shortcut and copy. */
+export function Who({ a, me }: { a: string; me?: string | null }) {
+  const mine = !!me && a.toLowerCase() === me.toLowerCase();
+  return (
+    <span className="addr who">
+      <a href={`#/u/${a}`} title="Open profile">{mine ? <span className="badge">You</span> : short(a)}</a>
+      <a className="icon-btn" href={explorerAddress(a)} target="_blank" rel="noreferrer" aria-label="Open in explorer" title="Open in explorer"><ExtIcon /></a>
+    </span>
+  );
+}
+
+function ExtIcon() {
+  return <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" /></svg>;
+}
 
 export function Addr({ a, kind = "address", label }: { a: string; kind?: "address" | "tx"; label?: string }) {
   const [copied, setCopied] = useState(false);
@@ -197,7 +222,10 @@ const I = ({ d, size = 18 }: { d: ReactNode; size?: number }) => (
 export const Icon = {
   explore: () => <I d={<><circle cx="12" cy="12" r="9" /><path d="M15.5 8.5l-2 5-5 2 2-5z" /></>} />,
   activity: () => <I d={<path d="M3 12h4l3-8 4 16 3-8h4" />} />,
+  trophy: () => <I d={<><path d="M8 4h8v6a4 4 0 0 1-8 0z" /><path d="M8 6H4.5a3.5 3.5 0 0 0 3.6 4M16 6h3.5a3.5 3.5 0 0 1-3.6 4M12 14v4M8.5 20h7" /></>} />,
+  user: () => <I d={<><circle cx="12" cy="8" r="3.6" /><path d="M5 20c1.2-3.6 3.8-5.4 7-5.4s5.8 1.8 7 5.4" /></>} />,
   plus: () => <I d={<path d="M12 5v14M5 12h14" />} />,
+  download: () => <I size={15} d={<path d="M12 4v11M7 10l5 5 5-5M5 20h14" />} />,
   star: ({ on }: { on?: boolean }) => <svg width="16" height="16" viewBox="0 0 24 24" fill={on ? "currentColor" : "none"} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" /></svg>,
   starNav: () => <I d={<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8L3.5 9.7l5.9-.9z" />} />,
   wallet: () => <I d={<><rect x="3" y="6" width="18" height="13" rx="2.5" /><path d="M16 12.5h2M3 9h15" /></>} />,

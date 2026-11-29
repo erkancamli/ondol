@@ -12,6 +12,7 @@ export function priceFromSqrt(sqrt: string | bigint, baseDecimals: number): numb
 
 export function launchPrice(l: Launch, swaps?: SwapRow[]): number {
   if (l.status === 1 || l.status === 2) return priceFromSqrt(l.sqrtPrice, l.decimals);
+  if (l.poolSqrtPrice && l.poolSqrtPrice !== "0") return priceFromSqrt(l.poolSqrtPrice, l.decimals);
   const last = swaps?.[swaps.length - 1];
   return last ? priceFromSqrt(last[5], l.decimals) : priceFromSqrt(l.sqrtPrice, l.decimals);
 }

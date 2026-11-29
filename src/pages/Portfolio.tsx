@@ -1,22 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
-import { erc20Abi, formatUnits, type Address } from "viem";
-import { factoryAbi, feeVaultReadAbi } from "../lib/abi";
+import { erc20Abi, formatUnits } from "viem";
+import { feeVault, claimableFees } from "../lib/fees";
 import { useWallet } from "../lib/wallet";
 import { useData, type Market } from "../lib/data";
 import { useTx } from "../lib/tx";
 import { publicClient } from "../lib/chain";
-import { FACTORY, MULTICALL3, WETH } from "../lib/constants";
+import { MULTICALL3, WETH } from "../lib/constants";
 import { compact, eth } from "../lib/format";
 import { unwrapStep, type Step } from "../lib/steps";
 import { href } from "../lib/router";
 import { Empty, Spinner, Tiles, TokenAvatar } from "../ui";
 import { TokenCard } from "./Explore";
 
-let feeVaultCache: Address | null = null;
-async function feeVault() {
-  feeVaultCache ??= (await publicClient.readContract({ address: FACTORY, abi: factoryAbi, functionName: "feeVault" })) as Address;
-  return feeVaultCache;
-}
 
 export default function Portfolio() {
   const { account, openPicker } = useWallet();
@@ -39,11 +34,10 @@ export default function Portfolio() {
       });
       const map = new Map<string, bigint>();
       res.forEach((r, i) => { if (r.status === "success" && (r.result as bigint) > 0n) map.set(list[i]!.key, r.result as bigint); });
-      const [w, vault] = await Promise.all([
+      const [w, owed] = await Promise.all([
         publicClient.readContract({ address: WETH, abi: erc20Abi, functionName: "balanceOf", args: [account] }),
-        feeVault(),
+        claimableFees(account),
       ]);
-      const owed = (await publicClient.readContract({ address: vault, abi: feeVaultReadAbi, functionName: "claimable", args: [WETH, account] })) as bigint;
       if (!live) return;
       setBals(map); setWeth(w); setFees(owed);
     })().catch(() => { if (live) setBals(new Map()); });
@@ -51,7 +45,7 @@ export default function Portfolio() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account, ready, markets.length, head, tick]);
 
-  // Average cost per token from this wallet's own curve trades.
+  // Average cost per token from this wallet's own curve and pool trades.
   const pnl = useMemo(() => {
     const out = new Map<string, { qty: number; cost: number; realized: number; spent: number }>();
     if (!account) return out;
@@ -127,7 +121,7 @@ export default function Portfolio() {
 
   return (
     <div className="page portfolio">
-      <div className="page-head"><div><h1>Portfolio</h1><p>Your Ondol tokens, what they cost you, the fees your launches earned and wrapped ETH waiting to come back.</p></div></div>
+      <div className="page-head"><div><h1>Portfolio</h1><p>Your Ondol tokens, what they cost you, the fees your launches earned and wrapped ETH waiting to come back.</p></div><div className="ph-actions"><a className="btn btn-ghost btn-sm" href={href.watchlist}>Watchlist</a><a className="btn btn-ghost btn-sm" href={href.user(account)}>Public profile</a></div></div>
       <div className="pf-top">
         <div className="panel pf-card">
           <span className="stat-label">Ondol tokens, estimated value</span>
@@ -137,7 +131,7 @@ export default function Portfolio() {
         <div className="panel pf-card">
           <span className="stat-label">Profit and loss on Ondol trades</span>
           <span className={`pf-big ${totalPnl > 0 ? "up" : totalPnl < 0 ? "down" : ""}`}>{bals ? `${totalPnl > 0 ? "+" : ""}${eth(totalPnl, 5)}` : <Spinner small />}</span>
-          <span className="muted">Realized and open, from your curve trades</span>
+          <span className="muted">Realized and open, from your curve and pool trades</span>
         </div>
         <div className="panel pf-card">
           <span className="stat-label">Trading fees to claim</span>

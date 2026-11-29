@@ -1,9 +1,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { formatEther, type Address } from "viem";
+import { formatEther, zeroAddress, type Address } from "viem";
 import { publicClient } from "./chain";
 import { CHAIN_ID } from "./constants";
 import { launchPrice, marketCapEth, priceFromSqrt, progressOf, blockToTime } from "./format";
-import { readLaunchStates, scanLaunchLogs, scanSwapLogs, type Launch, type Snapshot, type SwapRow } from "./indexer";
+import { applyTransfers, mergeSwapRows, readLaunchStates, scanLaunchLogs, scanMarketLogs, type Holders, type Launch, type MarketRef, type Snapshot, type SwapRow } from "./indexer";
 import { cleanText } from "./metadata";
 
 export type Market = Launch & {
@@ -17,7 +17,8 @@ export type Market = Launch & {
   change24h: number | null; // fraction
   createdAt: number; // unix seconds
   lastTradeAt: number | null;
-  holders: number; // distinct buyers seen (approximation shown as "traders")
+  traders: number; // distinct wallets that traded
+  holders: number; // wallets holding a balance, excluding the curve and pool
   spark: number[]; // prices after the last trades, oldest first
 };
 
@@ -30,6 +31,7 @@ type DataState = {
   markets: Market[];
   byToken: Map<string, Market>;
   swaps: Record<string, SwapRow[]>;
+  holders: Holders;
   refreshNow: () => Promise<void>;
   refreshOne: (curve: Address) => Promise<void>;
   addLocalLaunch: (curve: Address, token: Address, creator: Address, block: number, tx: `0x${string}`, configId: string, metadataURI: string) => Promise<void>;
@@ -41,7 +43,7 @@ const FULL_STATE_MS = 60_000;
 /** Test builds against a local fork skip the periodic full-state refresh (every read is remote there). */
 const LITE = import.meta.env.VITE_ONDOL_LITE === "1";
 
-function derive(l: Launch, rows: SwapRow[] | undefined, head: number, headTime: number): Market {
+function derive(l: Launch, rows: SwapRow[] | undefined, bal: Record<string, string> | undefined, head: number, headTime: number): Market {
   const swaps = rows ?? [];
   const cutoff = head - 86_400;
   let vol24h = 0;
@@ -77,14 +79,28 @@ function derive(l: Launch, rows: SwapRow[] | undefined, head: number, headTime: 
     change24h,
     createdAt: blockToTime(l.block, head, headTime),
     lastTradeAt: last ? blockToTime(last[0], head, headTime) : null,
-    holders: traders.size,
+    traders: traders.size,
+    holders: countHolders(l, bal),
     spark: [...swaps.slice(-30).map((r) => priceFromSqrt(r[5], l.decimals)), price],
   };
 }
 
+export function countHolders(l: Launch, bal: Record<string, string> | undefined) {
+  if (!bal) return 0;
+  const skip = new Set([l.curve.toLowerCase(), l.canonicalPool.toLowerCase(), zeroAddress]);
+  let n = 0;
+  for (const a in bal) if (!skip.has(a)) n++;
+  return n;
+}
+
+const refOf = (l: Launch): MarketRef => ({ curve: l.curve, token: l.token, pool: l.canonicalPool });
+
 export function DataProvider({ children }: { children: ReactNode }) {
   const [launches, setLaunches] = useState<Launch[]>([]);
   const [swaps, setSwaps] = useState<Record<string, SwapRow[]>>({});
+  const [holders, setHolders] = useState<Holders>({});
+  const swapsRef = useRef<Record<string, SwapRow[]>>({});
+  swapsRef.current = swaps;
   const [head, setHead] = useState(0);
   const [headTime, setHeadTime] = useState(0);
   const [ready, setReady] = useState(false);
@@ -99,15 +115,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
 
   const mergeSwaps = useCallback((part: Record<string, SwapRow[]>) => {
     if (Object.keys(part).length === 0) return;
-    setSwaps((prev) => {
-      const next = { ...prev };
-      for (const [k, rows] of Object.entries(part)) {
-        const have = new Set((next[k] ?? []).map((r) => `${r[6]}:${r[3]}:${r[4]}`));
-        const add = rows.filter((r) => !have.has(`${r[6]}:${r[3]}:${r[4]}`));
-        if (add.length) next[k] = [...(next[k] ?? []), ...add].sort((a, b) => a[0] - b[0]);
-      }
-      return next;
-    });
+    setSwaps((prev) => mergeSwapRows(prev, part));
   }, []);
 
   const upsert = useCallback((rows: Launch[]) => {
@@ -129,15 +137,26 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (to >= from) {
         if (to - from > 20_000) setSyncing(true);
         const fresh = await scanLaunchLogs(publicClient, BigInt(from), BigInt(to), 6);
-        const curves = [...launchesRef.current.map((l) => l.curve), ...fresh.map((f) => f.curve)];
-        const part = await scanSwapLogs(publicClient, curves, BigInt(from), BigInt(to), 6);
-        mergeSwaps(part);
-        const touched = new Set(Object.keys(part));
+        const freshRefs: MarketRef[] = fresh.map((f) => ({ curve: f.curve, token: f.token, pool: zeroAddress }));
+        const part = await scanMarketLogs(publicClient, [...launchesRef.current.map(refOf), ...freshRefs], BigInt(from), BigInt(to), 6);
+        mergeSwaps(part.swaps);
+        if (part.transfers.length) setHolders((h) => applyTransfers(h, part.transfers));
+        const touched = new Set(Object.keys(part.swaps));
         const stale = launchesRef.current.filter((l) => touched.has(l.curve.toLowerCase()));
         const full = !LITE && (forceFull || Date.now() - lastFull.current > FULL_STATE_MS);
         const targets = full ? launchesRef.current.filter((l) => l.status !== 3 || touched.has(l.curve.toLowerCase())) : stale;
         if (full) lastFull.current = Date.now();
         const updated = await readLaunchStates(publicClient, [...targets, ...fresh]);
+        // A market that graduated in this window: pick up its pool trades since its last curve trade.
+        const before = new Map(launchesRef.current.map((l) => [l.curve.toLowerCase(), l.canonicalPool]));
+        const newPools = updated.filter((u) => u.canonicalPool !== zeroAddress && before.get(u.curve.toLowerCase()) !== u.canonicalPool);
+        if (newPools.length) {
+          const startAt = Math.min(...newPools.map((u) => swapsRef.current[u.curve.toLowerCase()]?.at(-1)?.[0] ?? u.block), from);
+          const extra = await scanMarketLogs(publicClient, newPools.map((u) => ({ curve: u.curve, token: u.token, pool: u.canonicalPool })), BigInt(startAt), BigInt(to), 6);
+          const poolOnly: Record<string, SwapRow[]> = {};
+          for (const [k, rows] of Object.entries(extra.swaps)) poolOnly[k] = rows.filter((r) => r[7] === 1);
+          mergeSwaps(poolOnly);
+        }
         upsert(updated);
         lastBlock.current = to;
       }
@@ -159,10 +178,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
       try {
         const res = await fetch(`${import.meta.env.BASE_URL}data/snapshot.json`, { cache: "no-cache" });
         const snap = (await res.json()) as Snapshot;
+        // Older snapshots have 7-field rows: give them a curve venue and a stable index.
+        if ((snap.version as number) !== 2) for (const rows of Object.values(snap.swaps)) rows.forEach((r, i) => { r[7] ??= 0; r[8] ??= i; });
         if (snap.chainId !== CHAIN_ID) throw new Error("Snapshot is for a different chain");
         if (stop) return;
         setLaunches(snap.launches);
         setSwaps(snap.swaps);
+        setHolders(snap.version === 2 ? snap.holders ?? {} : {});
         lastBlock.current = snap.lastBlock;
         setHead(snap.lastBlock);
         setHeadTime(snap.lastBlockTime);
@@ -198,8 +220,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [upsert]);
 
   const markets = useMemo(
-    () => launches.map((l) => derive(l, swaps[l.curve.toLowerCase()], head, headTime)),
-    [launches, swaps, head, headTime],
+    () => launches.map((l) => derive(l, swaps[l.curve.toLowerCase()], holders[l.token.toLowerCase()], head, headTime)),
+    [launches, swaps, holders, head, headTime],
   );
   const byToken = useMemo(() => {
     const m = new Map<string, Market>();
@@ -211,9 +233,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [markets]);
 
   const value = useMemo<DataState>(() => ({
-    ready, error, syncing, head, headTime, markets, byToken, swaps,
+    ready, error, syncing, head, headTime, markets, byToken, swaps, holders,
     refreshNow: () => sync(true), refreshOne, addLocalLaunch,
-  }), [ready, error, syncing, head, headTime, markets, byToken, swaps, sync, refreshOne, addLocalLaunch]);
+  }), [ready, error, syncing, head, headTime, markets, byToken, swaps, holders, sync, refreshOne, addLocalLaunch]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

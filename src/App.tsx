@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { DataProvider, useData } from "./lib/data";
 import { WalletProvider, useWallet } from "./lib/wallet";
+import { useInstall } from "./lib/install";
 import { TxProvider, useTx } from "./lib/tx";
 import { href, useRoute, type Route } from "./lib/router";
 import { eth, pctChange, short } from "./lib/format";
@@ -16,6 +17,8 @@ const Portfolio = lazy(() => import("./pages/Portfolio"));
 const About = lazy(() => import("./pages/About"));
 const Activity = lazy(() => import("./pages/Activity"));
 const Watchlist = lazy(() => import("./pages/Watchlist"));
+const Profile = lazy(() => import("./pages/Profile"));
+const Leaderboard = lazy(() => import("./pages/Leaderboard"));
 
 export default function App() {
   return (
@@ -59,6 +62,8 @@ function Shell() {
               {route.name === "about" && <About />}
               {route.name === "activity" && <Activity />}
               {route.name === "watchlist" && <Watchlist />}
+              {route.name === "user" && <Profile key={route.id} id={route.id} />}
+              {route.name === "leaderboard" && <Leaderboard />}
             </Suspense>
           </main>
         </div>
@@ -85,9 +90,13 @@ function Sidebar({ route }: { route: Route }) {
     { to: href.activity, name: "activity", text: "Live trades", icon: <Icon.activity /> },
     { to: href.watchlist, name: "watchlist", text: "Watchlist", icon: <Icon.starNav />, count: list.length || undefined },
     { to: href.portfolio, name: "portfolio", text: "Portfolio", icon: <Icon.wallet /> },
+    { to: href.leaderboard, name: "leaderboard", text: "Leaderboard", icon: <Icon.trophy /> },
     { to: href.about, name: "about", text: "How it works", icon: <Icon.book /> },
   ];
-  const active = route.name === "token" ? "" : route.name;
+  const { account } = useWallet();
+  const install = useInstall();
+  const active = route.name === "token" ? "" : route.name === "user" && account && route.id.toLowerCase() === account.toLowerCase() ? "profile" : route.name;
+  if (account) nav.splice(4, 0, { to: href.user(account), name: "profile", text: "Your profile", icon: <Icon.user /> });
   return (
     <aside className="side" aria-label="Main">
       <a className="brand" href={href.explore} aria-label="Ondol home"><Logo /><span>ondol</span></a>
@@ -114,6 +123,7 @@ function Sidebar({ route }: { route: Route }) {
         </>
       )}
       <div className="side-foot">
+        {install && <button type="button" className="btn btn-ghost btn-sm install-btn" onClick={() => void install()}><Icon.download /> Install Ondol app</button>}
         <div className="theme-toggle" role="group" aria-label="Theme">
           <button type="button" className={theme === "dark" ? "on" : ""} onClick={() => setTheme("dark")}><Icon.moon /> Dark</button>
           <button type="button" className={theme === "light" ? "on" : ""} onClick={() => setTheme("light")}><Icon.sun /> Light</button>
@@ -168,7 +178,7 @@ function MobileTabs({ route }: { route: Route }) {
     { to: href.explore, name: "explore", text: "Explore", icon: <Icon.explore /> },
     { to: href.activity, name: "activity", text: "Live", icon: <Icon.activity /> },
     { to: href.create, name: "create", text: "Create", icon: <Icon.plus />, plus: true },
-    { to: href.watchlist, name: "watchlist", text: "Watchlist", icon: <Icon.starNav /> },
+    { to: href.leaderboard, name: "leaderboard", text: "Leaders", icon: <Icon.trophy /> },
     { to: href.portfolio, name: "portfolio", text: "Portfolio", icon: <Icon.wallet /> },
   ];
   return (
@@ -195,7 +205,7 @@ function NetworkBanner() {
     );
   }
   if (dataError) {
-    return <div className="banner banner-err-bar" role="status">Live updates paused: {dataError}. Showing the last saved data; Ondol retries automatically.</div>;
+    return <div className="banner banner-err-bar" role="status">Live updates paused: {dataError.replace(/\.+$/, "")}. Showing the last saved data; Ondol retries automatically.</div>;
   }
   return null;
 }

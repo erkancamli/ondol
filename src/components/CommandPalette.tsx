@@ -11,6 +11,7 @@ const PAGES: Item[] = [
   { key: "p-live", to: href.activity, kind: "page", label: "Live trades" },
   { key: "p-watch", to: href.watchlist, kind: "page", label: "Watchlist" },
   { key: "p-portfolio", to: href.portfolio, kind: "page", label: "Portfolio" },
+  { key: "p-leaders", to: href.leaderboard, kind: "page", label: "Leaderboard" },
   { key: "p-about", to: href.about, kind: "page", label: "How it works" },
 ];
 
@@ -42,7 +43,10 @@ export default function CommandPalette({ onClose }: { onClose: () => void }) {
       .slice(0, 8)
       .map(({ m }): Item => ({ key: m.key, to: href.token(m.token), kind: "token", label: m.name, sub: m.symbol, right: `${eth(m.mcap, 3)}   ${pctChange(m.change24h)}`, image: m.meta.image, seed: m.token }));
     const pages = PAGES.filter((p) => !n || p.label.toLowerCase().includes(n));
-    return [...tokens, ...pages];
+    const wallet: Item[] = /^0x[0-9a-f]{40}$/.test(n) && !tokens.some((t) => t.seed?.toLowerCase() === n)
+      ? [{ key: `u-${n}`, to: href.user(n), kind: "page", label: "Open wallet profile", sub: `${n.slice(0, 6)}…${n.slice(-4)}` }]
+      : [];
+    return [...wallet, ...tokens, ...pages];
   }, [q, markets]);
 
   useEffect(() => { setSel(0); }, [q]);
