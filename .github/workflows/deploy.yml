@@ -35,6 +35,7 @@ jobs:
         run: |
           cd dist
           touch .nojekyll
+          echo "ondol.fun" > CNAME
           git init -q -b gh-pages
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
