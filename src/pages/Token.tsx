@@ -1,0 +1,388 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { erc20Abi, formatEther, formatUnits, type Address } from "viem";
+import { useData, type Market } from "../lib/data";
+import { useWallet } from "../lib/wallet";
+import { useTx, explainError } from "../lib/tx";
+import { publicClient, FAUCETS } from "../lib/chain";
+import { WETH } from "../lib/constants";
+import { ago, blockToTime, compact, eth, pctChange, parseAmount, priceFromSqrt, trimDecimal, units } from "../lib/format";
+import { migrateStep, planCurveTrade, planPoolTrade, type Plan } from "../lib/trade";
+import { href } from "../lib/router";
+import { Addr, Empty, ExtLink, Gear, Spinner, Stat, Tiles, TokenAvatar } from "../ui";
+import PriceChart from "../components/PriceChart";
+
+export default function TokenPage({ id }: { id: string }) {
+  const { ready, byToken, swaps, head, headTime } = useData();
+  const m = byToken.get(id.toLowerCase());
+  if (!ready) return <div className="page center pad"><Spinner /></div>;
+  if (!m) {
+    return (
+      <div className="page">
+        <Empty title="Token not found" action={<a className="btn btn-primary" href={href.explore}>Back to all tokens</a>}>
+          Kiln lists tokens created by Ammora's GIWA launch factory. A token made in the last few seconds can take a moment to appear.
+        </Empty>
+      </div>
+    );
+  }
+  const rows = swaps[m.key] ?? [];
+  return <TokenView m={m} rows={rows} head={head} headTime={headTime} />;
+}
+
+function TokenView({ m, rows, head, headTime }: { m: Market; rows: ReturnType<typeof useData>["swaps"][string]; head: number; headTime: number }) {
+  const [tab, setTab] = useState<"trades" | "about">("trades");
+  const graduated = m.status >= 2;
+  const shareText = encodeURIComponent(`${m.name} ($${m.symbol}) is live on Kiln, the GIWA launchpad built on @AmmoraHQ.\n\n`);
+  const shareUrl = encodeURIComponent(window.location.href);
+
+  return (
+    <div className="page token-page">
+      <a className="back" href={href.explore}>All tokens</a>
+      <div className="tp-head">
+        <TokenAvatar seed={m.token} image={m.meta.image} symbol={m.symbol} size={64} />
+        <div className="tp-title">
+          <h1>{m.name} <span className="tp-sym">{m.symbol}</span></h1>
+          <div className="tp-meta">
+            {m.status === 1 && <span className="badge">On the curve</span>}
+            {m.status === 2 && <span className="badge badge-gold">Ready to graduate</span>}
+            {m.status === 3 && <span className="badge badge-gold">Graduated</span>}
+            <span>Token <Addr a={m.token} /></span>
+            <span>Creator <Addr a={m.creator} /></span>
+            <span>{ago(m.createdAt)}</span>
+          </div>
+        </div>
+        <div className="tp-links">
+          {m.meta.website && <ExtLink href={m.meta.website}>Website</ExtLink>}
+          {m.meta.x && <ExtLink href={m.meta.x}>X</ExtLink>}
+          {m.meta.telegram && <ExtLink href={m.meta.telegram}>Telegram</ExtLink>}
+          <a className="btn btn-ghost btn-sm" href={`https://x.com/intent/post?text=${shareText}&url=${shareUrl}`} target="_blank" rel="noreferrer">Share on X</a>
+        </div>
+      </div>
+
+      <div className="tp-stats">
+        <Stat label="Price" value={eth(m.price, 4)} sub={m.change24h == null ? "No trades in 24h" : <span className={m.change24h >= 0 ? "up" : "down"}>{pctChange(m.change24h)} in 24h</span>} />
+        <Stat label="Market cap" value={eth(m.mcap, 4)} sub={`${compact(Number(formatUnits(BigInt(m.totalSupply), m.decimals)))} supply`} />
+        <Stat label="24h volume" value={m.vol24h ? eth(m.vol24h, 4) : "–"} sub={`${m.trades24h} trades`} />
+        <Stat label="Traders" value={m.holders} sub={`${m.trades} trades in total`} />
+      </div>
+
+      <div className="tp-grid">
+        <div className="tp-main">
+          <section className="panel">
+            <PriceChart m={m} rows={rows} head={head} headTime={headTime} />
+          </section>
+
+          <section className="panel">
+            <div className="tabs" role="tablist">
+              <button type="button" role="tab" aria-selected={tab === "trades"} className={tab === "trades" ? "tab active" : "tab"} onClick={() => setTab("trades")}>Trades</button>
+              <button type="button" role="tab" aria-selected={tab === "about"} className={tab === "about" ? "tab active" : "tab"} onClick={() => setTab("about")}>About</button>
+            </div>
+            {tab === "trades" ? <Trades m={m} rows={rows} head={head} headTime={headTime} /> : <About m={m} />}
+          </section>
+        </div>
+
+        <aside className="tp-side">
+          <TradePanel m={m} />
+          <Graduation m={m} graduated={graduated} />
+          <Position m={m} />
+        </aside>
+      </div>
+    </div>
+  );
+}
+
+/* ------------------------------- trade panel ------------------------------- */
+
+const BUY_CHIPS = ["0.001", "0.005", "0.01", "0.05"];
+
+function useBalances(token: Address) {
+  const { account } = useWallet();
+  const { head } = useData();
+  const [b, setB] = useState<{ eth: bigint; weth: bigint; token: bigint } | null>(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    if (!account) { setB(null); return; }
+    let live = true;
+    Promise.all([
+      publicClient.getBalance({ address: account }),
+      publicClient.readContract({ address: WETH, abi: erc20Abi, functionName: "balanceOf", args: [account] }),
+      publicClient.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [account] }),
+    ]).then(([e, w, t]) => { if (live) setB({ eth: e, weth: w, token: t }); }).catch(() => {});
+    return () => { live = false; };
+  }, [account, token, head, tick]);
+  return { b, reload: () => setTick((x) => x + 1) };
+}
+
+function TradePanel({ m }: { m: Market }) {
+  const { account, openPicker, wrongChain, switchChain } = useWallet();
+  const { refreshOne } = useData();
+  const { start } = useTx();
+  const { b, reload } = useBalances(m.token);
+  const [side, setSide] = useState<"buy" | "sell">("buy");
+  const [amount, setAmount] = useState("");
+  const [slippage, setSlippage] = useState(100);
+  const [receiveEth, setReceiveEth] = useState(true);
+  const [unlimited, setUnlimited] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [quoting, setQuoting] = useState(false);
+  const [qErr, setQErr] = useState<string | null>(null);
+  const seq = useRef(0);
+
+  const venue = m.status === 3 ? "pool" : "curve";
+  const decimalsIn = side === "buy" ? 18 : m.decimals;
+  const amountIn = parseAmount(amount, decimalsIn);
+  const symIn = side === "buy" ? "ETH" : m.symbol;
+  const symOut = side === "buy" ? m.symbol : receiveEth ? "ETH" : "WETH";
+  const spendable = side === "buy" ? (b ? b.eth + b.weth : null) : b?.token ?? null;
+  const gasReserve = 2n * 10n ** 14n;
+  const insufficient = amountIn != null && spendable != null && amountIn > spendable;
+
+  useEffect(() => {
+    setPlan(null);
+    setQErr(null);
+    if (m.status === 2) return;
+    if (!amountIn || amountIn <= 0n) return;
+    const my = ++seq.current;
+    setQuoting(true);
+    const t = setTimeout(async () => {
+      try {
+        const fn = venue === "pool" ? planPoolTrade : planCurveTrade;
+        const p = await fn({ market: m, side, amountIn, account, slippageBps: slippage, receiveEth, unlimitedApproval: unlimited });
+        if (my === seq.current) setPlan(p);
+      } catch (e) {
+        if (my === seq.current) setQErr(explainError(e));
+      } finally {
+        if (my === seq.current) setQuoting(false);
+      }
+    }, 350);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [amount, side, slippage, receiveEth, unlimited, account, venue, m.key, m.status, m.quoteReserve]);
+
+  const setMax = () => {
+    if (!b) return;
+    if (side === "buy") {
+      const total = b.eth + b.weth;
+      const v = total > gasReserve ? total - gasReserve : 0n;
+      setAmount(trimDecimal(formatEther(v), 6));
+    } else setAmount(trimDecimal(formatUnits(b.token, m.decimals), 6));
+  };
+
+  const setPct = (p: number) => {
+    if (!b) return;
+    setAmount(trimDecimal(formatUnits((b.token * BigInt(p)) / 100n, m.decimals), 6));
+  };
+
+  const go = async () => {
+    if (!plan) return;
+    const outText = `${units(plan.quote.expectedOut, side === "buy" ? m.decimals : 18)} ${symOut}`;
+    const ok = await start(side === "buy" ? `Buy ${m.symbol}` : `Sell ${m.symbol}`, plan.steps, {
+      onDone: async () => {
+        await refreshOne(m.curve);
+        reload();
+        return <p>You received about {outText}.{plan.quote.graduates && " Your buy filled the curve, so this token is ready to graduate."}</p>;
+      },
+    });
+    if (ok) setAmount("");
+  };
+
+  let cta: { text: string; action?: () => void; disabled?: boolean };
+  if (m.status === 2) cta = { text: "Trading pauses until graduation", disabled: true };
+  else if (!account) cta = { text: "Connect wallet", action: () => openPicker(true) };
+  else if (wrongChain) cta = { text: "Switch to GIWA Sepolia", action: () => void switchChain() };
+  else if (!amount) cta = { text: "Enter an amount", disabled: true };
+  else if (amountIn == null) cta = { text: "Check the amount", disabled: true };
+  else if (insufficient) cta = { text: `Not enough ${side === "buy" ? "ETH" : m.symbol}`, disabled: true };
+  else if (quoting && !plan) cta = { text: "Getting a quote", disabled: true };
+  else if (qErr) cta = { text: side === "buy" ? `Buy ${m.symbol}` : `Sell ${m.symbol}`, disabled: true };
+  else if (plan) cta = { text: plan.steps.length > 1 ? `${side === "buy" ? "Buy" : "Sell"} ${m.symbol} (${plan.steps.length} steps)` : side === "buy" ? `Buy ${m.symbol}` : `Sell ${m.symbol}`, action: () => void go() };
+  else cta = { text: "Getting a quote", disabled: true };
+
+  const q = plan?.quote;
+  return (
+    <section className="panel trade" aria-label="Trade">
+      <div className="seg" role="tablist">
+        <button type="button" role="tab" aria-selected={side === "buy"} className={side === "buy" ? "on buy" : ""} onClick={() => { setSide("buy"); setAmount(""); }}>Buy</button>
+        <button type="button" role="tab" aria-selected={side === "sell"} className={side === "sell" ? "on sell" : ""} onClick={() => { setSide("sell"); setAmount(""); }}>Sell</button>
+        <button type="button" className="icon-btn settings" aria-label="Trade settings" aria-expanded={showSettings} onClick={() => setShowSettings((s) => !s)}><Gear /></button>
+      </div>
+
+      {showSettings && (
+        <div className="settings-box">
+          <div className="set-row">
+            <span>Slippage limit</span>
+            <div className="chips">
+              {[50, 100, 300].map((s) => (
+                <button key={s} type="button" className={slippage === s ? "chip on" : "chip"} onClick={() => setSlippage(s)}>{s / 100}%</button>
+              ))}
+              <label className="chip chip-input">
+                <input inputMode="decimal" aria-label="Custom slippage percent" placeholder="Custom" onChange={(e) => {
+                  const v = Number(e.target.value);
+                  if (Number.isFinite(v) && v > 0 && v <= 20) setSlippage(Math.round(v * 100));
+                }} />%
+              </label>
+            </div>
+          </div>
+          <label className="set-row toggle">
+            <span>Approve only the exact amount each time</span>
+            <input type="checkbox" checked={!unlimited} onChange={(e) => setUnlimited(!e.target.checked)} />
+          </label>
+          {side === "sell" && (
+            <label className="set-row toggle">
+              <span>Receive ETH instead of WETH</span>
+              <input type="checkbox" checked={receiveEth} onChange={(e) => setReceiveEth(e.target.checked)} />
+            </label>
+          )}
+        </div>
+      )}
+
+      <div className="field">
+        <div className="field-top">
+          <span>You pay</span>
+          {b && (
+            <button type="button" className="link-btn" onClick={setMax}>
+              Balance {side === "buy" ? eth(Number(b.eth + b.weth) / 1e18, 5) : `${units(b.token, m.decimals)} ${m.symbol}`}
+            </button>
+          )}
+        </div>
+        <div className="field-in">
+          <input inputMode="decimal" autoComplete="off" placeholder="0.0" value={amount} aria-label={`Amount in ${symIn}`}
+            onChange={(e) => setAmount(e.target.value.replace(",", ".").replace(/[^0-9.]/g, ""))} />
+          <span className="unit">{symIn}</span>
+        </div>
+        <div className="chips">
+          {side === "buy"
+            ? BUY_CHIPS.map((c) => <button key={c} type="button" className="chip" onClick={() => setAmount(c)}>{c}</button>)
+            : [25, 50, 75, 100].map((p) => <button key={p} type="button" className="chip" onClick={() => setPct(p)} disabled={!b || b.token === 0n}>{p}%</button>)}
+        </div>
+      </div>
+
+      <div className="receive">
+        <span>You receive</span>
+        <strong>{quoting ? <Spinner small /> : q ? `${units(q.expectedOut, side === "buy" ? m.decimals : 18)} ${symOut}` : "–"}</strong>
+      </div>
+
+      {q && (
+        <dl className="details">
+          <div><dt>Minimum after slippage</dt><dd>{units(q.minimumOut, side === "buy" ? m.decimals : 18)} {symOut}</dd></div>
+          <div><dt>Price impact</dt><dd className={q.priceImpactBps != null && q.priceImpactBps > 500 ? "down" : ""}>{q.priceImpactBps == null ? "–" : `${(q.priceImpactBps / 100).toFixed(2)}%`}</dd></div>
+          <div><dt>Fee</dt><dd>{units(q.fee, q.feeInQuote ? 18 : m.decimals, 6)} {q.feeInQuote ? "ETH" : m.symbol}</dd></div>
+          <div><dt>Route</dt><dd>{venue === "pool" ? "Ammora pool" : "Ammora bonding curve"}</dd></div>
+        </dl>
+      )}
+      {q?.graduates && (
+        <p className="note note-gold">This buy fills the curve. {q.refund > 0n && <>The curve only needs part of your amount; {eth(Number(q.refund) / 1e18, 6)} comes back to you. </>}After it, anyone can graduate the token into its pool.</p>
+      )}
+      {q && q.priceImpactBps != null && q.priceImpactBps > 1500 && <p className="note note-red">This trade moves the price by {(q.priceImpactBps / 100).toFixed(0)}%. {venue === "curve" ? "Curves start thin, so early buys move the price a lot." : "Consider a smaller amount."}</p>}
+      {qErr && <p className="error-text" role="alert">{qErr}</p>}
+
+      <button type="button" className={`btn btn-block btn-lg ${side === "sell" ? "btn-sell" : "btn-primary"}`} disabled={cta.disabled} onClick={cta.action}>{cta.text}</button>
+      {plan && plan.steps.length > 1 && <p className="fine">{plan.steps.map((s) => s.label).join(", then ")}.</p>}
+      {account && b && b.eth < 2n * 10n ** 14n && side === "buy" && (
+        <p className="fine">Low on test ETH? Get some from the <ExtLink href={FAUCETS[0]!.url}>GIWA faucet</ExtLink>.</p>
+      )}
+    </section>
+  );
+}
+
+/* -------------------------------- graduation ------------------------------- */
+
+function Graduation({ m, graduated }: { m: Market; graduated: boolean }) {
+  const { account, openPicker } = useWallet();
+  const { start } = useTx();
+  const { refreshOne } = useData();
+  const raised = Number(formatEther(BigInt(m.quoteReserve)));
+  const target = Number(formatEther(BigInt(m.migrationQuoteThreshold)));
+  return (
+    <section className="panel grad">
+      <h2>{m.status === 3 ? "Graduated" : m.status === 2 ? "Ready to graduate" : "Bonding curve"}</h2>
+      <Tiles value={m.progress} graduated={graduated} count={12} size="lg" />
+      {m.status === 1 && (
+        <p>
+          <strong>{eth(raised, 4)}</strong> raised of <strong>{eth(target, 3)}</strong>. When the curve reaches its target, its ETH and the reserved
+          tokens move into an Ammora pool and that liquidity is locked.
+        </p>
+      )}
+      {m.status === 2 && (
+        <>
+          <p>The curve is full. Graduation is a public step: anyone can send it, and it creates the token's Ammora pool.</p>
+          <button type="button" className="btn btn-gold btn-block" onClick={() => account ? void start(`Graduate ${m.symbol}`, [migrateStep(m)], { onDone: async () => { await refreshOne(m.curve); return <p>{m.symbol} now trades in its Ammora pool.</p>; } }) : openPicker(true)}>
+            Graduate {m.symbol}
+          </button>
+        </>
+      )}
+      {m.status === 3 && (
+        <p>This token trades in its Ammora pool <Addr a={m.canonicalPool} />. The pool's starting liquidity is locked.</p>
+      )}
+    </section>
+  );
+}
+
+function Position({ m }: { m: Market }) {
+  const { account } = useWallet();
+  const { b } = useBalances(m.token);
+  if (!account || !b || b.token === 0n) return null;
+  const tokens = Number(formatUnits(b.token, m.decimals));
+  const share = Number(b.token) / Number(BigInt(m.totalSupply) || 1n);
+  return (
+    <section className="panel pos">
+      <h2>Your position</h2>
+      <dl className="details">
+        <div><dt>Holding</dt><dd>{compact(tokens)} {m.symbol}</dd></div>
+        <div><dt>Worth about</dt><dd>{eth(tokens * m.price, 5)}</dd></div>
+        <div><dt>Share of supply</dt><dd>{(share * 100).toFixed(share < 0.001 ? 4 : 2)}%</dd></div>
+      </dl>
+    </section>
+  );
+}
+
+/* ---------------------------------- trades --------------------------------- */
+
+function Trades({ m, rows, head, headTime }: { m: Market; rows: ReturnType<typeof useData>["swaps"][string]; head: number; headTime: number }) {
+  const [limit, setLimit] = useState(25);
+  const list = useMemo(() => [...rows].reverse(), [rows]);
+  if (list.length === 0) {
+    return <Empty title={m.status === 3 ? "No curve trades recorded" : "No trades yet"}>{m.status === 3 ? "Trades after graduation happen in the Ammora pool." : "The first buy sets the opening price on the curve."}</Empty>;
+  }
+  return (
+    <>
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr><th>Type</th><th>ETH</th><th>{m.symbol}</th><th>Price</th><th>Trader</th><th>When</th></tr></thead>
+          <tbody>
+            {list.slice(0, limit).map((r, i) => (
+              <tr key={`${r[6]}-${i}`}>
+                <td className={r[1] === 0 ? "up" : "down"}>{r[1] === 0 ? "Buy" : "Sell"}</td>
+                <td>{units(r[3], 18, 5)}</td>
+                <td>{units(r[4], m.decimals)}</td>
+                <td>{compact(priceFromSqrt(r[5], m.decimals), 3)}</td>
+                <td><Addr a={r[2]} /></td>
+                <td><a href={`https://sepolia-explorer.giwa.io/tx/${r[6]}`} target="_blank" rel="noreferrer">{ago(blockToTime(r[0], head, headTime))}</a></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {list.length > limit && <div className="center"><button type="button" className="btn btn-ghost btn-sm" onClick={() => setLimit((l) => l + 50)}>Show older trades</button></div>}
+    </>
+  );
+}
+
+function About({ m }: { m: Market }) {
+  return (
+    <div className="about-token">
+      {m.meta.description ? <p className="desc">{m.meta.description}</p> : <p className="muted">The creator did not add a description.</p>}
+      <dl className="details">
+        <div><dt>Token</dt><dd><Addr a={m.token} /></dd></div>
+        <div><dt>Bonding curve</dt><dd><Addr a={m.curve} /></dd></div>
+        {m.status === 3 && <div><dt>Ammora pool</dt><dd><Addr a={m.canonicalPool} /></dd></div>}
+        <div><dt>Created in</dt><dd><Addr a={m.tx} kind="tx" /></dd></div>
+        <div><dt>Ammora Config</dt><dd>#{m.configId}</dd></div>
+        <div><dt>Curve trading fee</dt><dd>{(m.feeBps / 100).toFixed(2)}%</dd></div>
+        <div><dt>Decimals</dt><dd>{m.decimals}</dd></div>
+        <div><dt>Total supply</dt><dd>{units(m.totalSupply, m.decimals)}</dd></div>
+        <div><dt>Creator</dt><dd><Addr a={m.creator} /></dd></div>
+      </dl>
+    </div>
+  );
+}

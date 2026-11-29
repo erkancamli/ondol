@@ -1,0 +1,146 @@
+import { useEffect, useMemo, useState } from "react";
+import { erc20Abi, formatUnits, type Address } from "viem";
+import { ammoraLaunchFactoryV4Abi, buildClaimFeeVaultFor, feeVaultAbi } from "@ammora-protocol/sdk";
+import { useWallet } from "../lib/wallet";
+import { useData, type Market } from "../lib/data";
+import { useTx } from "../lib/tx";
+import { publicClient } from "../lib/chain";
+import { FACTORY, MULTICALL3, WETH } from "../lib/constants";
+import { compact, eth } from "../lib/format";
+import { unwrapStep, type Step } from "../lib/trade";
+import { href } from "../lib/router";
+import { Empty, Spinner, Tiles, TokenAvatar } from "../ui";
+import { TokenCard } from "./Explore";
+
+let feeVaultCache: Address | null = null;
+async function feeVault() {
+  feeVaultCache ??= (await publicClient.readContract({ address: FACTORY, abi: ammoraLaunchFactoryV4Abi, functionName: "feeVault" })) as Address;
+  return feeVaultCache;
+}
+
+export default function Portfolio() {
+  const { account, openPicker } = useWallet();
+  const { markets, ready, head } = useData();
+  const { start } = useTx();
+  const [bals, setBals] = useState<Map<string, bigint> | null>(null);
+  const [weth, setWeth] = useState<bigint | null>(null);
+  const [fees, setFees] = useState<bigint | null>(null);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    if (!account || !ready) return;
+    let live = true;
+    (async () => {
+      const list = markets;
+      const res = await publicClient.multicall({
+        multicallAddress: MULTICALL3,
+        allowFailure: true,
+        contracts: list.map((m) => ({ address: m.token, abi: erc20Abi, functionName: "balanceOf", args: [account] }) as const),
+      });
+      const map = new Map<string, bigint>();
+      res.forEach((r, i) => { if (r.status === "success" && (r.result as bigint) > 0n) map.set(list[i]!.key, r.result as bigint); });
+      const [w, vault] = await Promise.all([
+        publicClient.readContract({ address: WETH, abi: erc20Abi, functionName: "balanceOf", args: [account] }),
+        feeVault(),
+      ]);
+      const owed = (await publicClient.readContract({ address: vault, abi: feeVaultAbi, functionName: "claimable", args: [WETH, account] })) as bigint;
+      if (!live) return;
+      setBals(map); setWeth(w); setFees(owed);
+    })().catch(() => { if (live) setBals(new Map()); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account, ready, markets.length, head, tick]);
+
+  const holdings = useMemo(() => {
+    if (!bals) return [];
+    return markets
+      .filter((m) => bals.has(m.key))
+      .map((m) => ({ m, amount: bals.get(m.key)!, value: Number(formatUnits(bals.get(m.key)!, m.decimals)) * m.price }))
+      .sort((a, b) => b.value - a.value);
+  }, [bals, markets]);
+  const mine = useMemo(() => (account ? markets.filter((m) => m.creator.toLowerCase() === account.toLowerCase()) : []), [markets, account]);
+  const total = holdings.reduce((s, h) => s + h.value, 0);
+
+  if (!account) {
+    return (
+      <div className="page">
+        <Empty title="Connect a wallet to see your portfolio" action={<button type="button" className="btn btn-primary" onClick={() => openPicker(true)}>Connect wallet</button>}>
+          Your Kiln tokens, the tokens you created and the trading fees you can claim show up here.
+        </Empty>
+      </div>
+    );
+  }
+
+  const claim = async () => {
+    const vault = await feeVault();
+    const tx = buildClaimFeeVaultFor(WETH, account, account);
+    const steps: Step[] = [
+      { kind: "claim", label: "Claim trading fees", send: (w, acc) => w.sendTransaction({ account: acc, chain: w.chain, to: vault, data: tx.data }) },
+    ];
+    let before = 0n;
+    steps[0]!.after = async () => { /* noop: balance read below */ };
+    before = await publicClient.readContract({ address: WETH, abi: erc20Abi, functionName: "balanceOf", args: [account] });
+    steps.push(unwrapStep(async () => {
+      const now = await publicClient.readContract({ address: WETH, abi: erc20Abi, functionName: "balanceOf", args: [account] });
+      return now > before ? now - before : 0n;
+    }));
+    await start("Claim trading fees", steps, { onDone: () => { setTick((t) => t + 1); return <p>Your fees are in your wallet as ETH.</p>; } });
+  };
+
+  const unwrapAll = () => start("Unwrap WETH", [unwrapStep(async () => publicClient.readContract({ address: WETH, abi: erc20Abi, functionName: "balanceOf", args: [account] }))], { onDone: () => { setTick((t) => t + 1); } });
+
+  return (
+    <div className="page portfolio">
+      <h1>Portfolio</h1>
+      <div className="pf-top">
+        <div className="panel pf-card">
+          <span className="stat-label">Kiln tokens, estimated value</span>
+          <span className="pf-big">{bals ? eth(total, 5) : <Spinner small />}</span>
+          {bals && <span className="muted">{holdings.length === 1 ? "1 token held" : `${holdings.length} tokens held`}</span>}
+        </div>
+        <div className="panel pf-card">
+          <span className="stat-label">Trading fees to claim</span>
+          <span className="pf-big">{fees === null ? <Spinner small /> : eth(Number(fees) / 1e18, 6)}</span>
+          <button type="button" className="btn btn-primary btn-sm" disabled={!fees} onClick={() => void claim()}>Claim as ETH</button>
+        </div>
+        <div className="panel pf-card">
+          <span className="stat-label">Wrapped ETH</span>
+          <span className="pf-big">{weth === null ? <Spinner small /> : eth(Number(weth) / 1e18, 6)}</span>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={!weth} onClick={() => void unwrapAll()}>Unwrap to ETH</button>
+        </div>
+      </div>
+
+      <section>
+        <h2 className="section-title">Holdings</h2>
+        {!bals ? <div className="center pad"><Spinner /></div> : holdings.length === 0 ? (
+          <Empty title="You do not hold any Kiln tokens yet" action={<a className="btn btn-primary" href={href.explore}>Explore tokens</a>} />
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead><tr><th>Token</th><th>Amount</th><th>Value</th><th>Progress</th></tr></thead>
+              <tbody>
+                {holdings.map(({ m, amount, value }) => (
+                  <tr key={m.key}>
+                    <td><a className="cell-token" href={href.token(m.token)}><TokenAvatar seed={m.token} image={m.meta.image} symbol={m.symbol} size={28} /> <span>{m.name}</span> <span className="muted">{m.symbol}</span></a></td>
+                    <td>{compact(Number(formatUnits(amount, m.decimals)))}</td>
+                    <td>{eth(value, 5)}</td>
+                    <td><Tiles value={m.progress} graduated={m.status >= 2} size="sm" count={10} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className="section-title">Created by you</h2>
+        {mine.length === 0 ? (
+          <Empty title="You have not launched a token yet" action={<a className="btn btn-primary" href={href.create}>Create a token</a>} />
+        ) : (
+          <div className="grid">{mine.map((m: Market) => <TokenCard key={m.key} m={m} />)}</div>
+        )}
+      </section>
+    </div>
+  );
+}

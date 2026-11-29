@@ -1,0 +1,42 @@
+import { useEffect, useState } from "react";
+
+export type Route =
+  | { name: "explore" }
+  | { name: "token"; id: string }
+  | { name: "create" }
+  | { name: "portfolio" }
+  | { name: "about" };
+
+export function parseHash(h: string): Route {
+  const p = h.replace(/^#\/?/, "").split("/").filter(Boolean);
+  if (p[0] === "t" && p[1]) return { name: "token", id: p[1] };
+  if (p[0] === "create") return { name: "create" };
+  if (p[0] === "portfolio") return { name: "portfolio" };
+  if (p[0] === "about") return { name: "about" };
+  return { name: "explore" };
+}
+
+export const href = {
+  explore: "#/",
+  token: (t: string) => `#/t/${t}`,
+  create: "#/create",
+  portfolio: "#/portfolio",
+  about: "#/about",
+};
+
+export function navigate(to: string) {
+  window.location.hash = to.replace(/^#/, "");
+}
+
+export function useRoute(): Route {
+  const [r, setR] = useState(() => parseHash(window.location.hash));
+  useEffect(() => {
+    const on = () => {
+      setR(parseHash(window.location.hash));
+      window.scrollTo({ top: 0 });
+    };
+    window.addEventListener("hashchange", on);
+    return () => window.removeEventListener("hashchange", on);
+  }, []);
+  return r;
+}
