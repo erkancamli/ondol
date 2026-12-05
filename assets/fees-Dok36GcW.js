@@ -1,0 +1,1 @@
+import{F as e,I as t,Z as n,et as r,st as i}from"./App-BMA1_YTt.js";var a=null;async function o(){return a??=await n.readContract({address:r,abi:e,functionName:`feeVault`}),a}async function s(e){let r=await o();return await n.readContract({address:r,abi:t,functionName:`claimable`,args:[i,e]})}export{o as n,s as t};
