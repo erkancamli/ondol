@@ -1,0 +1,22 @@
+{
+  "name": "Ondol",
+  "short_name": "Ondol",
+  "description": "Launch and trade tokens on GIWA with Ammora.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#121A21",
+  "theme_color": "#121A21",
+  "categories": ["finance"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Create a token", "url": "./#/create", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] },
+    { "name": "Portfolio", "url": "./#/portfolio", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

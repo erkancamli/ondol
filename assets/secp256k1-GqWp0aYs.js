@@ -1,0 +1,1 @@
+export{rn as secp256k1}from"./App-BMA1_YTt.js";
